@@ -17,6 +17,7 @@ export async function ensureEnvAdminUser() {
 
   if (existing) {
     existing.name = name;
+    existing.username = existing.username || 'admin';
     existing.role = 'admin';
     existing.isActive = true;
     existing.passwordHash = passwordHash;
@@ -26,6 +27,7 @@ export async function ensureEnvAdminUser() {
 
   const created = await User.create({
     name,
+    username: 'admin',
     email,
     passwordHash,
     role: 'admin',

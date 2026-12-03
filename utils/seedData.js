@@ -43,6 +43,7 @@ export async function seedDatabaseIfEmpty() {
         description: m.description,
         category: m.category,
         price: m.price,
+        classification: m.classification || (m.isVeg === false ? 'Non-Veg' : 'Veg'),
         isVeg: m.isVeg,
         isAvailable: m.isAvailable,
         isChefSpecial: Boolean(m.isChefSpecial),
@@ -89,6 +90,7 @@ export async function seedDatabaseIfEmpty() {
     if (adminPassword) {
       defaultUsers.push({
         name: adminName,
+        username: 'admin',
         email: adminEmail,
         passwordHash: await bcrypt.hash(adminPassword, 10),
         role: 'admin'
@@ -97,6 +99,7 @@ export async function seedDatabaseIfEmpty() {
     if (process.env.NODE_ENV !== 'production' || process.env.SEED_MANAGER_PASS) {
       defaultUsers.push({
         name: 'Floor Manager',
+        username: 'manager',
         email: (process.env.MANAGER_EMAIL || 'manager@adukkala.in').trim().toLowerCase(),
         passwordHash: await bcrypt.hash(process.env.SEED_MANAGER_PASS || 'Manager@123', 10),
         role: 'manager'
@@ -105,9 +108,19 @@ export async function seedDatabaseIfEmpty() {
     if (process.env.NODE_ENV !== 'production' || process.env.SEED_STAFF_PASS) {
       defaultUsers.push({
         name: 'Kitchen Staff',
+        username: 'staff',
         email: (process.env.STAFF_EMAIL || 'staff@adukkala.in').trim().toLowerCase(),
         passwordHash: await bcrypt.hash(process.env.SEED_STAFF_PASS || 'Staff@123', 10),
         role: 'staff'
+      });
+    }
+    if (process.env.NODE_ENV !== 'production' || process.env.SEED_CUSTOMER_PASS) {
+      defaultUsers.push({
+        name: 'Manu',
+        username: 'manu',
+        email: (process.env.CUSTOMER_EMAIL || 'customer@adukkala.in').trim().toLowerCase(),
+        passwordHash: await bcrypt.hash(process.env.SEED_CUSTOMER_PASS || 'Customer@123', 10),
+        role: 'customer'
       });
     }
     if (defaultUsers.length > 0) {
@@ -159,6 +172,7 @@ export async function syncMissingMenuDishes() {
         description: m.description,
         category: m.category,
         price: m.price,
+        classification: m.classification || (m.isVeg === false ? 'Non-Veg' : 'Veg'),
         isVeg: m.isVeg,
         isAvailable: m.isAvailable,
         isChefSpecial: Boolean(m.isChefSpecial),
@@ -176,4 +190,60 @@ export async function syncMissingMenuDishes() {
     );
   }
   return missing.length;
+}
+
+export async function syncMissingCategories() {
+  const catalog = loadSeedCatalog();
+  if (!Array.isArray(catalog.categories) || catalog.categories.length === 0) return 0;
+
+  const existing = await Category.find({}, 'catId name').lean();
+  const existingIds = new Set(existing.map((c) => c.catId));
+  const existingNames = new Set(existing.map((c) => String(c.name || '').trim().toLowerCase()));
+
+  const missing = catalog.categories.filter(
+    (c) => !existingIds.has(c.id) && !existingNames.has(String(c.name || '').trim().toLowerCase())
+  );
+  if (missing.length > 0) {
+    await Category.insertMany(
+      missing.map((c) => ({
+        catId: c.id,
+        name: c.name,
+        slug: c.slug,
+        description: c.description,
+        bannerImage: c.bannerImage
+      }))
+    );
+  }
+  return missing.length;
+}
+
+/**
+ * Deterministically migrates existing MenuItem records missing a valid classification
+ * ('Veg' or 'Non-Veg') based on their existing isVeg flag / catalog entry.
+ */
+export async function migrateMenuClassifications() {
+  const catalog = loadSeedCatalog();
+  const catalogVegMap = new Map(
+    (catalog.menuItems || []).map((m) => [m.id, m.isVeg !== false])
+  );
+
+  const docs = await MenuItem.find({
+    $or: [
+      { classification: { $exists: false } },
+      { classification: { $nin: ['Veg', 'Non-Veg'] } }
+    ]
+  });
+
+  if (docs.length === 0) return 0;
+
+  for (const doc of docs) {
+    const resolvedIsVeg =
+      typeof doc.isVeg === 'boolean'
+        ? doc.isVeg
+        : catalogVegMap.get(doc.itemId) ?? true;
+    doc.classification = resolvedIsVeg ? 'Veg' : 'Non-Veg';
+    doc.isVeg = resolvedIsVeg;
+    await doc.save();
+  }
+  return docs.length;
 }

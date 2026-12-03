@@ -13,6 +13,21 @@ export function getJwtSecret() {
   return 'adukkala_dev_fallback_secret_change_in_prod';
 }
 
+export function toSafeUser(user) {
+  if (!user) return null;
+  const email = String(user.email || '').trim().toLowerCase();
+  const fallbackUsername = email.includes('@') ? email.split('@')[0] : String(user.name || '').trim().toLowerCase().replace(/\s+/g, '');
+  return {
+    id: String(user._id || user.id),
+    name: user.name,
+    username: user.username || fallbackUsername,
+    email,
+    role: user.role,
+    isActive: Boolean(user.isActive),
+    createdAt: user.createdAt
+  };
+}
+
 /**
  * Extracts and verifies JWT from HTTP-only cookie or Bearer header,
  * then resolves the trusted user record and role from MongoDB.
@@ -30,12 +45,7 @@ export async function resolveAuthenticatedUser(req) {
   const user = await User.findById(decoded.sub).lean();
   if (!user || !user.isActive) return null;
 
-  return {
-    id: String(user._id),
-    name: user.name,
-    email: user.email,
-    role: user.role
-  };
+  return toSafeUser(user);
 }
 
 /**

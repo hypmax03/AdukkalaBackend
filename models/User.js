@@ -3,13 +3,20 @@ import mongoose from 'mongoose';
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
+    username: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      unique: true,
+      sparse: true
+    },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true, select: false },
     role: {
       type: String,
-      enum: ['admin', 'manager', 'staff'],
+      enum: ['customer', 'admin', 'manager', 'staff'],
       required: true,
-      default: 'staff'
+      default: 'customer'
     },
     isActive: { type: Boolean, default: true }
   },

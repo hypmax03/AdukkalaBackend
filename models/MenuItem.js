@@ -18,6 +18,13 @@ const menuItemSchema = new mongoose.Schema(
     description: { type: String, required: true },
     category: { type: String, required: true, index: true },
     price: { type: Number, required: true, min: 1 },
+    classification: {
+      type: String,
+      enum: ['Veg', 'Non-Veg'],
+      required: true,
+      default: 'Veg',
+      index: true
+    },
     isVeg: { type: Boolean, default: true },
     isAvailable: { type: Boolean, default: true, index: true },
     isChefSpecial: { type: Boolean, default: false },

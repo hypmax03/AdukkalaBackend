@@ -48,6 +48,34 @@
       "slug": "beverages",
       "description": "Spiced Malabar Sulaimani, yard-pulled Kerala chaya, South Indian filter coffee, and cooling sambharam.",
       "bannerImage": "/images/menu/sulaimani.webp"
+    },
+    {
+      "id": "cat-biriyani",
+      "name": "Biriyani",
+      "slug": "biriyani",
+      "description": "Fragrant short-grain Kaima rice dum biryanis sealed with whole spices, ghee, caramelized shallots, and saffron.",
+      "bannerImage": "/images/menu/kozhikode-chicken-biryani.webp"
+    },
+    {
+      "id": "cat-starters",
+      "name": "Starters",
+      "slug": "starters",
+      "description": "Crisp coastal fries, spiced cutlets, mussel puffs, and traditional Kerala small plates to open your meal.",
+      "bannerImage": "/images/menu/chicken-cutlet.webp"
+    },
+    {
+      "id": "cat-grills",
+      "name": "Grills",
+      "slug": "grills",
+      "description": "Banana-leaf wrapped karimeen, uruli-seared pepper roasts, and hearth-grilled Malabar specialities.",
+      "bannerImage": "/images/menu/karimeen-pollichathu.webp"
+    },
+    {
+      "id": "cat-main-course",
+      "name": "Main Course",
+      "slug": "main-course",
+      "description": "Signature clay-pot curries, traditional banana-leaf Sadya, matta rice meals, and Malabar stews.",
+      "bannerImage": "/images/menu/kerala-sadya-banana-leaf.webp"
     }
   ],
   "menuItems": [

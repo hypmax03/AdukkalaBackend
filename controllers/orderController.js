@@ -152,10 +152,12 @@ export async function createOrder(req, res) {
       orderNumber = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
     }
 
+    const authUser = await resolveAuthenticatedUser(req).catch(() => null);
     const now = Date.now();
     const created = await Order.create({
       orderNumber,
       publicToken: crypto.randomBytes(16).toString('hex'),
+      userId: authUser?.id || undefined,
       tableNumber: normalizedTable,
       orderType: 'dine-in',
       items: resolvedItems,
@@ -165,7 +167,7 @@ export async function createOrder(req, res) {
       status: 'pending',
       paymentStatus: 'unpaid',
       paymentMethod: 'counter',
-      customerName: `Table ${normalizedTable}`,
+      customerName: authUser?.name || `Table ${normalizedTable}`,
       specialInstructions: combinedInstructions,
       idempotencyKey: idempotencyKey ? String(idempotencyKey) : undefined,
       editExpiresAt: now + 120 * 1000,
@@ -197,6 +199,11 @@ export async function listOrders(_req, res) {
   return res.json({ orders: orders.map(toClientOrder) });
 }
 
+export async function getMyOrders(req, res) {
+  const orders = await Order.find({ userId: req.user.id }).sort({ createdAt: -1 }).lean();
+  return res.json({ orders: orders.map(toClientOrder) });
+}
+
 export async function getOrdersForTable(req, res) {
   const { tableNumber } = req.params;
   const tableExists = await Table.exists({ tableId: tableNumber });
@@ -217,11 +224,13 @@ export async function getOrderById(req, res) {
 
   if (!hasPublicToken) {
     try {
-      const staffUser = await resolveAuthenticatedUser(req);
-      if (!staffUser) {
+      const authUser = await resolveAuthenticatedUser(req);
+      if (!authUser) {
         return res.status(401).json({ error: 'Authentication or valid order token required.' });
       }
-      if (!['admin', 'manager', 'staff'].includes(staffUser.role)) {
+      const isStaffRole = ['admin', 'manager', 'staff'].includes(authUser.role);
+      const isOwnerCustomer = order.userId && String(order.userId) === String(authUser.id);
+      if (!isStaffRole && !isOwnerCustomer) {
         return res.status(403).json({ error: 'Forbidden.' });
       }
     } catch {

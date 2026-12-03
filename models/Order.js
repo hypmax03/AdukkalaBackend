@@ -25,6 +25,7 @@ const orderSchema = new mongoose.Schema(
   {
     orderNumber: { type: String, required: true, unique: true, index: true },
     publicToken: { type: String, required: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
     tableNumber: { type: String, required: true, index: true },
     orderType: { type: String, enum: ['dine-in'], default: 'dine-in' },
     items: {

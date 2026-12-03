@@ -31,9 +31,11 @@ function resolveSessionId(req, res) {
 
   if (candidate) {
     if (!cookieId) {
+      const prod = process.env.NODE_ENV === 'production';
       res.cookie(SESSION_COOKIE_NAME, candidate, {
         httpOnly: true,
-        sameSite: 'lax',
+        sameSite: prod ? 'none' : 'lax',
+        secure: prod,
         maxAge: 1000 * 60 * 60 * 24 * 90
       });
     }
@@ -41,9 +43,11 @@ function resolveSessionId(req, res) {
   }
 
   const generated = crypto.randomUUID();
+  const prod = process.env.NODE_ENV === 'production';
   res.cookie(SESSION_COOKIE_NAME, generated, {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: prod ? 'none' : 'lax',
+    secure: prod,
     maxAge: 1000 * 60 * 60 * 24 * 90
   });
   return generated;

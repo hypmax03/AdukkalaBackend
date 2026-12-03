@@ -2,7 +2,30 @@ import { Category } from '../models/Category.js';
 import { MenuItem } from '../models/MenuItem.js';
 import { FoodRating } from '../models/FoodRating.js';
 import { getRatingStatsMap, getSummaryForItem } from './ratingController.js';
-import { syncMissingMenuDishes } from '../utils/seedData.js';
+import {
+  syncMissingMenuDishes,
+  syncMissingCategories,
+  migrateMenuClassifications
+} from '../utils/seedData.js';
+
+const VALID_CLASSIFICATIONS = ['Veg', 'Non-Veg'];
+
+function resolveClassificationFromBody(body, requireExplicit = true) {
+  if (body.classification !== undefined) {
+    if (!VALID_CLASSIFICATIONS.includes(body.classification)) {
+      return { error: 'Classification must be either "Veg" or "Non-Veg".' };
+    }
+    return { classification: body.classification, isVeg: body.classification === 'Veg' };
+  }
+  if (typeof body.isVeg === 'boolean') {
+    const classification = body.isVeg ? 'Veg' : 'Non-Veg';
+    return { classification, isVeg: body.isVeg };
+  }
+  if (requireExplicit) {
+    return { error: 'Food classification ("Veg" or "Non-Veg") is required.' };
+  }
+  return {};
+}
 
 const toClientCategory = (c) => ({
   id: c.catId,
@@ -12,30 +35,39 @@ const toClientCategory = (c) => ({
   bannerImage: c.bannerImage
 });
 
-const toClientMenuItem = (m, stats = { averageRating: 0, ratingCount: 0 }) => ({
-  id: m.itemId,
-  slug: m.slug,
-  name: m.name,
-  malayalamName: m.malayalamName,
-  description: m.description,
-  category: m.category,
-  price: m.price,
-  isVeg: m.isVeg,
-  isAvailable: m.isAvailable,
-  isChefSpecial: m.isChefSpecial,
-  isBestseller: m.isBestseller,
-  isTodaySpecial: m.isTodaySpecial,
-  isSpicy: m.isSpicy,
-  prepTimeMinutes: m.prepTimeMinutes,
-  calories: m.calories,
-  region: m.region,
-  collections: m.collections,
-  addOns: m.addOns,
-  image: m.image,
-  tags: m.tags,
-  averageRating: stats.averageRating ?? 0,
-  ratingCount: stats.ratingCount ?? 0
-});
+const toClientMenuItem = (m, stats = { averageRating: 0, ratingCount: 0 }) => {
+  const classification = VALID_CLASSIFICATIONS.includes(m.classification)
+    ? m.classification
+    : m.isVeg === false
+      ? 'Non-Veg'
+      : 'Veg';
+
+  return {
+    id: m.itemId,
+    slug: m.slug,
+    name: m.name,
+    malayalamName: m.malayalamName,
+    description: m.description,
+    category: m.category,
+    price: m.price,
+    classification,
+    isVeg: classification === 'Veg',
+    isAvailable: m.isAvailable,
+    isChefSpecial: m.isChefSpecial,
+    isBestseller: m.isBestseller,
+    isTodaySpecial: m.isTodaySpecial,
+    isSpicy: m.isSpicy,
+    prepTimeMinutes: m.prepTimeMinutes,
+    calories: m.calories,
+    region: m.region,
+    collections: m.collections,
+    addOns: m.addOns,
+    image: m.image,
+    tags: m.tags,
+    averageRating: stats.averageRating ?? 0,
+    ratingCount: stats.ratingCount ?? 0
+  };
+};
 
 export async function getMenu(_req, res) {
   const [categories, items, ratingStatsMap] = await Promise.all([
@@ -55,6 +87,11 @@ export async function createMenuItem(req, res) {
     if (!body.name || !body.category || !(Number(body.price) > 0)) {
       return res.status(400).json({ error: 'Dish name, category, and valid price are required.' });
     }
+    const resolved = resolveClassificationFromBody(body, true);
+    if (resolved.error) {
+      return res.status(400).json({ error: resolved.error });
+    }
+
     const itemId = body.id || `dish-${Date.now()}`;
     const created = await MenuItem.create({
       itemId,
@@ -64,7 +101,8 @@ export async function createMenuItem(req, res) {
       description: body.description || 'Authentic Kerala culinary preparation.',
       category: body.category,
       price: Number(body.price),
-      isVeg: Boolean(body.isVeg),
+      classification: resolved.classification,
+      isVeg: resolved.isVeg,
       isAvailable: body.isAvailable !== false,
       isChefSpecial: Boolean(body.isChefSpecial),
       isBestseller: Boolean(body.isBestseller),
@@ -93,10 +131,19 @@ export async function updateMenuItem(req, res) {
   if (updates.price !== undefined && !(Number(updates.price) > 0)) {
     return res.status(400).json({ error: 'Price must be greater than 0.' });
   }
+  const resolved = resolveClassificationFromBody(updates, false);
+  if (resolved.error) {
+    return res.status(400).json({ error: resolved.error });
+  }
+  if (resolved.classification) {
+    updates.classification = resolved.classification;
+    updates.isVeg = resolved.isVeg;
+  }
+
   const updated = await MenuItem.findOneAndUpdate(
     { itemId: id },
     { $set: updates },
-    { new: true }
+    { new: true, runValidators: true }
   ).lean();
   if (!updated) return res.status(404).json({ error: 'Dish not found.' });
   const summary = await getSummaryForItem(updated.itemId);
@@ -132,7 +179,9 @@ export async function deleteMenuItem(req, res) {
 }
 
 export async function seedMenu(_req, res) {
+  await syncMissingCategories();
   const added = await syncMissingMenuDishes();
+  await migrateMenuClassifications();
   const items = await MenuItem.find({}).sort({ createdAt: 1 }).lean();
   return res.json({ added, items: items.map(toClientMenuItem) });
 }
