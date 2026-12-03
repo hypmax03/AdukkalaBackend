@@ -1,0 +1,170 @@
+import { Category } from '../models/Category.js';
+import { MenuItem } from '../models/MenuItem.js';
+import { FoodRating } from '../models/FoodRating.js';
+import { getRatingStatsMap, getSummaryForItem } from './ratingController.js';
+import { syncMissingMenuDishes } from '../utils/seedData.js';
+
+const toClientCategory = (c) => ({
+  id: c.catId,
+  name: c.name,
+  slug: c.slug,
+  description: c.description,
+  bannerImage: c.bannerImage
+});
+
+const toClientMenuItem = (m, stats = { averageRating: 0, ratingCount: 0 }) => ({
+  id: m.itemId,
+  slug: m.slug,
+  name: m.name,
+  malayalamName: m.malayalamName,
+  description: m.description,
+  category: m.category,
+  price: m.price,
+  isVeg: m.isVeg,
+  isAvailable: m.isAvailable,
+  isChefSpecial: m.isChefSpecial,
+  isBestseller: m.isBestseller,
+  isTodaySpecial: m.isTodaySpecial,
+  isSpicy: m.isSpicy,
+  prepTimeMinutes: m.prepTimeMinutes,
+  calories: m.calories,
+  region: m.region,
+  collections: m.collections,
+  addOns: m.addOns,
+  image: m.image,
+  tags: m.tags,
+  averageRating: stats.averageRating ?? 0,
+  ratingCount: stats.ratingCount ?? 0
+});
+
+export async function getMenu(_req, res) {
+  const [categories, items, ratingStatsMap] = await Promise.all([
+    Category.find({}).sort({ createdAt: 1 }).lean(),
+    MenuItem.find({}).sort({ createdAt: 1 }).lean(),
+    getRatingStatsMap()
+  ]);
+  return res.json({
+    categories: categories.map(toClientCategory),
+    items: items.map((m) => toClientMenuItem(m, ratingStatsMap.get(m.itemId)))
+  });
+}
+
+export async function createMenuItem(req, res) {
+  try {
+    const body = req.body || {};
+    if (!body.name || !body.category || !(Number(body.price) > 0)) {
+      return res.status(400).json({ error: 'Dish name, category, and valid price are required.' });
+    }
+    const itemId = body.id || `dish-${Date.now()}`;
+    const created = await MenuItem.create({
+      itemId,
+      slug: body.slug || String(body.name).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      name: String(body.name).trim(),
+      malayalamName: body.malayalamName || '',
+      description: body.description || 'Authentic Kerala culinary preparation.',
+      category: body.category,
+      price: Number(body.price),
+      isVeg: Boolean(body.isVeg),
+      isAvailable: body.isAvailable !== false,
+      isChefSpecial: Boolean(body.isChefSpecial),
+      isBestseller: Boolean(body.isBestseller),
+      isTodaySpecial: Boolean(body.isTodaySpecial),
+      isSpicy: Boolean(body.isSpicy),
+      prepTimeMinutes: Number(body.prepTimeMinutes) || 18,
+      calories: Number(body.calories) || 400,
+      region: body.region || 'Kerala',
+      collections: body.collections || [],
+      addOns: body.addOns || [],
+      image: body.image || '/images/menu/kozhikode-chicken-biryani.webp',
+      tags: body.tags || []
+    });
+    return res.status(201).json({ item: toClientMenuItem(created.toObject()) });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to create dish.', details: err.message });
+  }
+}
+
+export async function updateMenuItem(req, res) {
+  const { id } = req.params;
+  const updates = { ...(req.body || {}) };
+  delete updates.id;
+  delete updates._id;
+  delete updates.itemId;
+  if (updates.price !== undefined && !(Number(updates.price) > 0)) {
+    return res.status(400).json({ error: 'Price must be greater than 0.' });
+  }
+  const updated = await MenuItem.findOneAndUpdate(
+    { itemId: id },
+    { $set: updates },
+    { new: true }
+  ).lean();
+  if (!updated) return res.status(404).json({ error: 'Dish not found.' });
+  const summary = await getSummaryForItem(updated.itemId);
+  return res.json({ item: toClientMenuItem(updated, summary) });
+}
+
+export async function toggleAvailability(req, res) {
+  const { id } = req.params;
+  const item = await MenuItem.findOne({ itemId: id });
+  if (!item) return res.status(404).json({ error: 'Dish not found.' });
+  item.isAvailable = !item.isAvailable;
+  await item.save();
+  const summary = await getSummaryForItem(item.itemId);
+  return res.json({ item: toClientMenuItem(item.toObject(), summary) });
+}
+
+export async function toggleBestseller(req, res) {
+  const { id } = req.params;
+  const item = await MenuItem.findOne({ itemId: id });
+  if (!item) return res.status(404).json({ error: 'Dish not found.' });
+  item.isBestseller = !item.isBestseller;
+  await item.save();
+  const summary = await getSummaryForItem(item.itemId);
+  return res.json({ item: toClientMenuItem(item.toObject(), summary) });
+}
+
+export async function deleteMenuItem(req, res) {
+  const { id } = req.params;
+  const deleted = await MenuItem.findOneAndDelete({ itemId: id });
+  if (!deleted) return res.status(404).json({ error: 'Dish not found.' });
+  await FoodRating.deleteMany({ foodItemId: id });
+  return res.json({ ok: true });
+}
+
+export async function seedMenu(_req, res) {
+  const added = await syncMissingMenuDishes();
+  const items = await MenuItem.find({}).sort({ createdAt: 1 }).lean();
+  return res.json({ added, items: items.map(toClientMenuItem) });
+}
+
+export async function createCategory(req, res) {
+  const { name, description, bannerImage } = req.body || {};
+  if (!name || !String(name).trim()) {
+    return res.status(400).json({ error: 'Category name is required.' });
+  }
+  const trimmed = String(name).trim();
+  const exists = await Category.findOne({ name: new RegExp(`^${trimmed}$`, 'i') });
+  if (exists) {
+    return res.status(409).json({ error: `Category "${trimmed}" already exists.` });
+  }
+  const created = await Category.create({
+    catId: `cat-${Date.now()}`,
+    name: trimmed,
+    slug: trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    description: description || `Authentic ${trimmed} dishes from ADUKKALA.`,
+    bannerImage: bannerImage || '/images/menu/kerala-sadya-banana-leaf.webp'
+  });
+  return res.status(201).json({ category: toClientCategory(created.toObject()) });
+}
+
+export async function deleteCategory(req, res) {
+  const { id } = req.params;
+  const cat = await Category.findOne({ catId: id });
+  if (!cat) return res.status(404).json({ error: 'Category not found.' });
+  const inUse = await MenuItem.countDocuments({ category: cat.name });
+  if (inUse > 0) {
+    return res.status(400).json({ error: `Cannot delete "${cat.name}" while ${inUse} dishes use it.` });
+  }
+  await Category.deleteOne({ _id: cat._id });
+  return res.json({ ok: true });
+}

@@ -1,0 +1,2253 @@
+{
+  "categories": [
+    {
+      "id": "cat-breakfast",
+      "name": "Kerala Breakfast",
+      "slug": "kerala-breakfast",
+      "description": "Steamed rice puttu, lacy appams, string hoppers, and flaky Malabar porotta paired with traditional stews and roasts.",
+      "bannerImage": "/images/menu/puttu-kadala-curry.webp"
+    },
+    {
+      "id": "cat-malabar",
+      "name": "Malabar Specials",
+      "slug": "malabar-specials",
+      "description": "Fragrant Kaima rice dum biryanis, slow-roasted meats with coconut slivers, and heirloom Kozhikode & Thalassery recipes.",
+      "bannerImage": "/images/menu/kozhikode-chicken-biryani.webp"
+    },
+    {
+      "id": "cat-seafood",
+      "name": "Kerala Seafood",
+      "slug": "kerala-seafood",
+      "description": "Backwater pearl spot wrapped in banana leaf, kudampuli-simmered clay pot fish curries, and pepper-tossed coastal shellfish.",
+      "bannerImage": "/images/menu/karimeen-pollichathu.webp"
+    },
+    {
+      "id": "cat-meals",
+      "name": "Kerala Meals",
+      "slug": "kerala-meals",
+      "description": "Traditional banana-leaf Sadya feasts, red matta rice meals, boiled tapioca with fish curry, and aromatic neychoru.",
+      "bannerImage": "/images/menu/kerala-sadya-banana-leaf.webp"
+    },
+    {
+      "id": "cat-snacks",
+      "name": "Snacks & Street Food",
+      "slug": "snacks-street-food",
+      "description": "Golden pazhampori, crisp parippuvada, steamed ela ada, and nostalgic Kerala chayakada evening savouries.",
+      "bannerImage": "/images/menu/pazhampori.webp"
+    },
+    {
+      "id": "cat-desserts",
+      "name": "Kerala Desserts",
+      "slug": "kerala-desserts",
+      "description": "Slow-simmered Palada and Ada Pradhaman, tender coconut puddings, and traditional Kozhikode halwa.",
+      "bannerImage": "/images/menu/palada-pradhaman.webp"
+    },
+    {
+      "id": "cat-beverages",
+      "name": "Beverages",
+      "slug": "beverages",
+      "description": "Spiced Malabar Sulaimani, yard-pulled Kerala chaya, South Indian filter coffee, and cooling sambharam.",
+      "bannerImage": "/images/menu/sulaimani.webp"
+    }
+  ],
+  "menuItems": [
+    {
+      "id": "kb-1",
+      "slug": "puttu-and-kadala-curry",
+      "name": "Puttu and Kadala Curry",
+      "malayalamName": "പുട്ടും കടലക്കറിയും",
+      "description": "Steamed white rice-flour cylinders layered with fresh grated coconut, served with dark roasted-coconut black chickpea curry.",
+      "category": "Kerala Breakfast",
+      "price": 165,
+      "isVeg": true,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 12,
+      "calories": 460,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "addOns": [
+        {
+          "id": "ao-pazham",
+          "name": "Ripe Robusta Banana",
+          "price": 20
+        }
+      ],
+      "image": "/images/menu/puttu-kadala-curry.webp",
+      "tags": [
+        "Breakfast",
+        "Traditional"
+      ]
+    },
+    {
+      "id": "kb-2",
+      "slug": "appam-and-chicken-stew",
+      "name": "Appam and Chicken Stew",
+      "malayalamName": "അപ്പവും ചിക്കൻ സ്റ്റൂവും",
+      "description": "Crisp lace-edged fermented rice hoppers with soft centres, paired with mild coconut-milk chicken stew tempered with curry leaves and whole spices.",
+      "category": "Kerala Breakfast",
+      "price": 265,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isChefSpecial": true,
+      "isTodaySpecial": true,
+      "prepTimeMinutes": 15,
+      "calories": 510,
+      "region": "Kochi / Kottayam",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "addOns": [
+        {
+          "id": "ao-parotta",
+          "name": "Extra Flaky Kerala Porotta (1 pc)",
+          "price": 35
+        },
+        {
+          "id": "ao-appam",
+          "name": "Extra Lace Appam (1 pc)",
+          "price": 30
+        },
+        {
+          "id": "ao-papadam",
+          "name": "Crisp Kerala Papadam & Pickle",
+          "price": 25
+        }
+      ],
+      "image": "/images/menu/appam-chicken-stew.webp",
+      "tags": [
+        "Coconut Milk",
+        "Classic"
+      ]
+    },
+    {
+      "id": "kb-3",
+      "slug": "appam-and-vegetable-stew",
+      "name": "Appam and Vegetable Stew",
+      "malayalamName": "അപ്പവും വെജിറ്റബിൾ സ്റ്റൂവും",
+      "description": "Two delicate palappams served alongside garden carrots, beans, and potatoes simmered in fragrant first-press coconut milk.",
+      "category": "Kerala Breakfast",
+      "price": 210,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 14,
+      "calories": 410,
+      "region": "Central Kerala",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "addOns": [
+        {
+          "id": "ao-appam",
+          "name": "Extra Lace Appam (1 pc)",
+          "price": 30
+        }
+      ],
+      "image": "/images/menu/appam-veg-stew.webp",
+      "tags": [
+        "Pure Veg",
+        "Mild"
+      ]
+    },
+    {
+      "id": "kb-4",
+      "slug": "idiyappam-and-egg-roast",
+      "name": "Idiyappam and Egg Roast",
+      "malayalamName": "ഇടിയപ്പവും മുട്ട റോസ്റ്റും",
+      "description": "Steamed rice-flour string hoppers topped with grated coconut, paired with boiled eggs glazed in caramelized shallot-tomato masala.",
+      "category": "Kerala Breakfast",
+      "price": 195,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 14,
+      "calories": 440,
+      "region": "Kottayam",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "image": "/images/menu/idiyappam-egg-roast.webp",
+      "tags": [
+        "String Hoppers",
+        "Egg Roast"
+      ]
+    },
+    {
+      "id": "kb-5",
+      "slug": "kerala-porotta-and-egg-curry",
+      "name": "Kerala Porotta and Egg Curry",
+      "malayalamName": "കേരള പൊറോട്ടയും മുട്ടക്കറിയും",
+      "description": "Two flaky, hand-whipped layered Malabar porottas served with traditional roasted-coconut and curry-leaf boiled egg gravy.",
+      "category": "Kerala Breakfast",
+      "price": 185,
+      "isVeg": false,
+      "isAvailable": true,
+      "prepTimeMinutes": 14,
+      "calories": 560,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "addOns": [
+        {
+          "id": "ao-parotta",
+          "name": "Extra Flaky Kerala Porotta (1 pc)",
+          "price": 35
+        },
+        {
+          "id": "ao-appam",
+          "name": "Extra Lace Appam (1 pc)",
+          "price": 30
+        },
+        {
+          "id": "ao-papadam",
+          "name": "Crisp Kerala Papadam & Pickle",
+          "price": 25
+        }
+      ],
+      "image": "/images/menu/porotta-egg-curry.webp",
+      "tags": [
+        "Flaky Porotta",
+        "Hearty"
+      ]
+    },
+    {
+      "id": "kb-6",
+      "slug": "idli-and-sambar",
+      "name": "Idli and Sambar",
+      "malayalamName": "ഇഡ്ഡലിയും സാമ്പാറും",
+      "description": "Pillow-soft steamed fermented rice-lentil cakes served with roasted-coconut Kerala sambar and fresh coconut chutney.",
+      "category": "Kerala Breakfast",
+      "price": 115,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 8,
+      "calories": 310,
+      "region": "Palakkad / Thrissur",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "image": "/images/menu/idli-dosa-breakfast.webp",
+      "tags": [
+        "Light",
+        "Vegetarian"
+      ]
+    },
+    {
+      "id": "kb-7",
+      "slug": "dosa-and-chutney",
+      "name": "Dosa and Chutney",
+      "malayalamName": "ദോശയും ചട്ണിയും",
+      "description": "Crisp golden fermented rice-urad crepes served hot on banana leaf with fresh coconut chutney, red shallot chutney, and sambar.",
+      "category": "Kerala Breakfast",
+      "price": 125,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 10,
+      "calories": 340,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "image": "/images/menu/idli-dosa-breakfast.webp",
+      "tags": [
+        "Crisp",
+        "Vegetarian"
+      ]
+    },
+    {
+      "id": "kb-8",
+      "slug": "chemba-puttu",
+      "name": "Chemba Puttu",
+      "malayalamName": "ചെമ്പ പുട്ട്",
+      "description": "Nutritious red matta rice puttu steamed with sweet coconut gratings, accompanied by roasted kadala gravy and ripe plantain.",
+      "category": "Kerala Breakfast",
+      "price": 175,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 12,
+      "calories": 445,
+      "region": "Wayanad / Palakkad",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "image": "/images/menu/chemba-puttu-kallappam.webp",
+      "tags": [
+        "Red Rice",
+        "Wholesome"
+      ]
+    },
+    {
+      "id": "kb-9",
+      "slug": "kallappam",
+      "name": "Kallappam",
+      "malayalamName": "കള്ളപ്പം",
+      "description": "Soft, porous fermented rice pancakes with subtle coconut sweetness, served with nadan veg or egg roast accompaniment.",
+      "category": "Kerala Breakfast",
+      "price": 165,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 12,
+      "calories": 390,
+      "region": "Kottayam / Alappuzha",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "image": "/images/menu/chemba-puttu-kallappam.webp",
+      "tags": [
+        "Fermented",
+        "Traditional"
+      ]
+    },
+    {
+      "id": "kb-10",
+      "slug": "pathiri-and-chicken-curry",
+      "name": "Pathiri and Chicken Curry",
+      "malayalamName": "പത്തിരിയും കോഴിക്കറിയും",
+      "description": "Paper-thin white Malabar rice flatbreads stacked warm beside slow-simmered Nadan chicken curry scented with fennel and coconut oil.",
+      "category": "Kerala Breakfast",
+      "price": 255,
+      "isVeg": false,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 16,
+      "calories": 520,
+      "region": "Kozhikode / Kannur",
+      "collections": [
+        "kerala-breakfast",
+        "taste-of-malabar"
+      ],
+      "image": "/images/menu/pathiri-chicken-curry.webp",
+      "tags": [
+        "Malabar",
+        "Heritage"
+      ]
+    },
+    {
+      "id": "ms-1",
+      "slug": "kozhikode-chicken-biryani",
+      "name": "Kozhikode Chicken Biryani",
+      "malayalamName": "കോഴിക്കോടൻ ചിക്കൻ ബിരിയാണി",
+      "description": "Fragrant short-grain Kaima rice dum-cooked with spiced country chicken, caramelized shallots, ghee-fried cashews, and golden raisins; served with raita and date pickle.",
+      "category": "Malabar Specials",
+      "price": 325,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isChefSpecial": true,
+      "isTodaySpecial": true,
+      "prepTimeMinutes": 20,
+      "calories": 690,
+      "region": "Kozhikode",
+      "collections": [
+        "taste-of-malabar",
+        "kozhikode-specials"
+      ],
+      "addOns": [
+        {
+          "id": "ao-egg",
+          "name": "Extra Boiled Egg",
+          "price": 25
+        }
+      ],
+      "image": "/images/menu/kozhikode-chicken-biryani.webp",
+      "tags": [
+        "Kaima Rice",
+        "Dum Biryani"
+      ]
+    },
+    {
+      "id": "ms-2",
+      "slug": "thalassery-chicken-biryani",
+      "name": "Thalassery Chicken Biryani",
+      "malayalamName": "തലശ്ശേരി ചിക്കൻ ബിരിയാണി",
+      "description": "Authentic Thalassery recipe using Jeerakasala rice cooked separately from spiced chicken masala, layered with rose water, saffron, and mint.",
+      "category": "Malabar Specials",
+      "price": 345,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 20,
+      "calories": 700,
+      "region": "Thalassery",
+      "collections": [
+        "taste-of-malabar",
+        "thalassery-biryani"
+      ],
+      "image": "/images/menu/thalassery-chicken-biryani.webp",
+      "tags": [
+        "Thalassery",
+        "Jeerakasala"
+      ]
+    },
+    {
+      "id": "ms-3",
+      "slug": "malabar-mutton-biryani",
+      "name": "Malabar Mutton Biryani",
+      "malayalamName": "മലബാർ മട്ടൺ ബിരിയാണി",
+      "description": "Tender bone-in mutton braised with green chilli, ginger, and garam masala, sealed under aromatic Kaima rice, ghee, and crisp birista.",
+      "category": "Malabar Specials",
+      "price": 445,
+      "isVeg": false,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 24,
+      "calories": 760,
+      "region": "Thalassery / Kozhikode",
+      "collections": [
+        "taste-of-malabar",
+        "thalassery-biryani"
+      ],
+      "image": "/images/menu/malabar-mutton-biryani.webp",
+      "tags": [
+        "Mutton",
+        "Dum Sealed"
+      ]
+    },
+    {
+      "id": "ms-4",
+      "slug": "malabar-beef-biryani",
+      "name": "Malabar Beef Biryani",
+      "malayalamName": "മലബാർ ബീഫ് ബിരിയാണി",
+      "description": "Slow-cooked tender beef cubes in black pepper and shallot masala layered with fragrant Malabar Kaima rice and roasted nuts.",
+      "category": "Malabar Specials",
+      "price": 365,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 22,
+      "calories": 780,
+      "region": "Malabar",
+      "collections": [
+        "taste-of-malabar",
+        "kozhikode-specials"
+      ],
+      "image": "/images/menu/malabar-beef-biryani.webp",
+      "tags": [
+        "Beef",
+        "Malabar"
+      ]
+    },
+    {
+      "id": "ms-5",
+      "slug": "malabar-mutton-curry",
+      "name": "Malabar Mutton Curry",
+      "malayalamName": "മലബാർ മട്ടൺ കറി",
+      "description": "Bone-in goat cuts simmered in roasted coriander, fennel, shallots, and thick coconut milk until velvety.",
+      "category": "Malabar Specials",
+      "price": 415,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 20,
+      "calories": 590,
+      "region": "Kannur / Kozhikode",
+      "collections": [
+        "taste-of-malabar"
+      ],
+      "addOns": [
+        {
+          "id": "ao-parotta",
+          "name": "Extra Flaky Kerala Porotta (1 pc)",
+          "price": 35
+        },
+        {
+          "id": "ao-appam",
+          "name": "Extra Lace Appam (1 pc)",
+          "price": 30
+        },
+        {
+          "id": "ao-papadam",
+          "name": "Crisp Kerala Papadam & Pickle",
+          "price": 25
+        }
+      ],
+      "image": "/images/menu/malabar-mutton-curry.webp",
+      "tags": [
+        "Slow Simmered"
+      ]
+    },
+    {
+      "id": "ms-6",
+      "slug": "nadan-kozhi-curry",
+      "name": "Nadan Kozhi Curry",
+      "malayalamName": "നാടൻ കോഴിക്കറി",
+      "description": "Homestyle Kerala chicken curry cooked in pure coconut oil with shallots, curry leaves, Kashmiri chilli, and freshly ground spices.",
+      "category": "Malabar Specials",
+      "price": 295,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 16,
+      "calories": 510,
+      "region": "All Kerala",
+      "collections": [
+        "taste-of-malabar"
+      ],
+      "addOns": [
+        {
+          "id": "ao-parotta",
+          "name": "Extra Flaky Kerala Porotta (1 pc)",
+          "price": 35
+        },
+        {
+          "id": "ao-appam",
+          "name": "Extra Lace Appam (1 pc)",
+          "price": 30
+        },
+        {
+          "id": "ao-papadam",
+          "name": "Crisp Kerala Papadam & Pickle",
+          "price": 25
+        }
+      ],
+      "image": "/images/menu/nadan-kozhi-curry.webp",
+      "tags": [
+        "Homestyle",
+        "Coconut Oil"
+      ]
+    },
+    {
+      "id": "ms-7",
+      "slug": "malabar-chicken-roast",
+      "name": "Malabar Chicken Roast",
+      "malayalamName": "മലബാർ ചിക്കൻ റോസ്റ്റ്",
+      "description": "Succulent chicken pieces pan-roasted in caramelized onion, ginger-garlic, and curry-leaf masala.",
+      "category": "Malabar Specials",
+      "price": 315,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 18,
+      "calories": 540,
+      "region": "Kozhikode",
+      "collections": [
+        "taste-of-malabar",
+        "kozhikode-specials"
+      ],
+      "image": "/images/menu/malabar-chicken-roast.webp",
+      "tags": [
+        "Semi-Dry",
+        "Roasted"
+      ]
+    },
+    {
+      "id": "ms-8",
+      "slug": "chicken-varutharacha-curry",
+      "name": "Chicken Varutharacha Curry",
+      "malayalamName": "വറുത്തരച്ച കോഴിക്കറി",
+      "description": "Traditional roasted-coconut gravy where freshly grated coconut is toasted deep brown with whole spices and ground into a rich sauce.",
+      "category": "Malabar Specials",
+      "price": 325,
+      "isVeg": false,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 18,
+      "calories": 560,
+      "region": "Kottayam / Malabar",
+      "collections": [
+        "taste-of-malabar"
+      ],
+      "image": "/images/menu/chicken-varutharacha-curry.webp",
+      "tags": [
+        "Roasted Coconut"
+      ]
+    },
+    {
+      "id": "ms-9",
+      "slug": "malabar-fish-curry",
+      "name": "Malabar Fish Curry",
+      "malayalamName": "മലബാർ മീൻ കറി",
+      "description": "North Kerala coastal fish simmered with tamarind, shallots, fenugreek, green chillies, and creamy coconut milk.",
+      "category": "Malabar Specials",
+      "price": 335,
+      "isVeg": false,
+      "isAvailable": true,
+      "prepTimeMinutes": 16,
+      "calories": 420,
+      "region": "Kozhikode / Kannur",
+      "collections": [
+        "taste-of-malabar",
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/malabar-fish-curry.webp",
+      "tags": [
+        "Coastal",
+        "Tangy"
+      ]
+    },
+    {
+      "id": "ms-10",
+      "slug": "malabar-prawns-roast",
+      "name": "Malabar Prawns Roast",
+      "malayalamName": "മലബാർ ചെമ്മീൻ റോസ്റ്റ്",
+      "description": "Plump coastal prawns tossed in a dark caramelized shallot, crushed pepper, and curry-leaf reduction.",
+      "category": "Malabar Specials",
+      "price": 425,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 16,
+      "calories": 380,
+      "region": "Kozhikode",
+      "collections": [
+        "taste-of-malabar",
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/malabar-prawns-roast.webp",
+      "tags": [
+        "Prawns",
+        "Roast"
+      ]
+    },
+    {
+      "id": "ms-11",
+      "slug": "beef-ularthiyathu",
+      "name": "Beef Ularthiyathu",
+      "malayalamName": "ബീഫ് ഉലർത്തിയത്",
+      "description": "Kerala’s iconic slow-roasted beef dry-fry finished in iron uruli with crisp coconut bites, Tellicherry black pepper, and fried curry leaves.",
+      "category": "Malabar Specials",
+      "price": 345,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isChefSpecial": true,
+      "isTodaySpecial": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 20,
+      "calories": 620,
+      "region": "Kottayam / Malabar",
+      "collections": [
+        "taste-of-malabar",
+        "kozhikode-specials"
+      ],
+      "addOns": [
+        {
+          "id": "ao-parotta",
+          "name": "Extra Flaky Kerala Porotta (1 pc)",
+          "price": 35
+        },
+        {
+          "id": "ao-appam",
+          "name": "Extra Lace Appam (1 pc)",
+          "price": 30
+        },
+        {
+          "id": "ao-papadam",
+          "name": "Crisp Kerala Papadam & Pickle",
+          "price": 25
+        }
+      ],
+      "image": "/images/menu/beef-ularthiyathu.webp",
+      "tags": [
+        "Uruli Roasted",
+        "Signature"
+      ]
+    },
+    {
+      "id": "ms-12",
+      "slug": "beef-pepper-fry",
+      "name": "Beef Pepper Fry",
+      "malayalamName": "ബീഫ് കുരുമുളക് വരട്ട്",
+      "description": "Tender beef strips seared with freshly cracked Wayanad black pepper, fennel, and crushed shallots.",
+      "category": "Malabar Specials",
+      "price": 335,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 18,
+      "calories": 590,
+      "region": "Wayanad / Malabar",
+      "collections": [
+        "taste-of-malabar"
+      ],
+      "image": "/images/menu/beef-pepper-fry.webp",
+      "tags": [
+        "Pepper",
+        "Fiery"
+      ]
+    },
+    {
+      "id": "ms-13",
+      "slug": "chicken-pepper-fry",
+      "name": "Chicken Pepper Fry",
+      "malayalamName": "ചിക്കൻ പെപ്പർ ഫ്രൈ",
+      "description": "Boneless chicken sautéed over high flame with black peppercorn crust, garlic, and crisp curry leaves.",
+      "category": "Malabar Specials",
+      "price": 295,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 16,
+      "calories": 470,
+      "region": "Malabar",
+      "collections": [
+        "taste-of-malabar"
+      ],
+      "image": "/images/menu/chicken-pepper-fry.webp",
+      "tags": [
+        "Peppercorn"
+      ]
+    },
+    {
+      "id": "ms-14",
+      "slug": "kozhi-nirachathu",
+      "name": "Kozhi Nirachathu",
+      "malayalamName": "കോഴി നിറച്ചത്",
+      "description": "Traditional Malabar stuffed chicken filled with spiced eggs, roasted shallots, and cashews, braised in aromatic masala.",
+      "category": "Malabar Specials",
+      "price": 465,
+      "isVeg": false,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 25,
+      "calories": 680,
+      "region": "Thalassery / Kozhikode",
+      "collections": [
+        "taste-of-malabar",
+        "kozhikode-specials"
+      ],
+      "image": "/images/menu/kozhi-nirachathu.webp",
+      "tags": [
+        "Festive",
+        "Malabar"
+      ]
+    },
+    {
+      "id": "ms-15",
+      "slug": "chattipathiri",
+      "name": "Chattipathiri",
+      "malayalamName": "ചട്ടിപ്പത്തിരി",
+      "description": "Layered Malabar baked pastry of delicate crepes, spiced shredded chicken, caramelized onions, and beaten egg custard.",
+      "category": "Malabar Specials",
+      "price": 245,
+      "isVeg": false,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 18,
+      "calories": 490,
+      "region": "Kozhikode / Thalassery",
+      "collections": [
+        "taste-of-malabar",
+        "kozhikode-specials"
+      ],
+      "image": "/images/menu/chattipathiri.webp",
+      "tags": [
+        "Layered Pastry",
+        "Malabar"
+      ]
+    },
+    {
+      "id": "ks-1",
+      "slug": "karimeen-pollichathu",
+      "name": "Karimeen Pollichathu",
+      "malayalamName": "കരിമീൻ പൊള്ളിച്ചത്",
+      "description": "Whole backwater Pearl Spot fish marinated in red shallot, ginger, turmeric, and coconut masala, wrapped in a charred banana leaf and pan-roasted.",
+      "category": "Kerala Seafood",
+      "price": 545,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isChefSpecial": true,
+      "isTodaySpecial": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 22,
+      "calories": 430,
+      "region": "Alappuzha / Kumarakom",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/karimeen-pollichathu.webp",
+      "tags": [
+        "Backwater",
+        "Banana Leaf"
+      ]
+    },
+    {
+      "id": "ks-2",
+      "slug": "kerala-fish-curry",
+      "name": "Kerala Fish Curry",
+      "malayalamName": "കേരള മീൻ കറി",
+      "description": "Earthenware chatti fish curry simmered with smoky kudampuli (Malabar tamarind), fenugreek, and fresh curry leaves.",
+      "category": "Kerala Seafood",
+      "price": 325,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 16,
+      "calories": 380,
+      "region": "Kottayam / Alappuzha",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/kerala-fish-curry.webp",
+      "tags": [
+        "Kudampuli",
+        "Clay Pot"
+      ]
+    },
+    {
+      "id": "ks-3",
+      "slug": "meen-mulakittathu",
+      "name": "Meen Mulakittathu",
+      "malayalamName": "മീൻ മുളകിട്ടത്",
+      "description": "Fiery Kottayam-style red chilli fish curry tangy with smoked kudampuli and finished with raw coconut oil.",
+      "category": "Kerala Seafood",
+      "price": 345,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 16,
+      "calories": 360,
+      "region": "Kottayam",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/meen-mulakittathu.webp",
+      "tags": [
+        "Spicy",
+        "Red Chilli"
+      ]
+    },
+    {
+      "id": "ks-4",
+      "slug": "alleppey-fish-curry",
+      "name": "Alleppey Fish Curry",
+      "malayalamName": "ആലപ്പുഴ മീൻ കറി",
+      "description": "Golden-hued coastal fish simmered with raw green mango slices, ginger juliennes, and velvety coconut milk.",
+      "category": "Kerala Seafood",
+      "price": 355,
+      "isVeg": false,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 16,
+      "calories": 410,
+      "region": "Alappuzha",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/alleppey-fish-curry.webp",
+      "tags": [
+        "Raw Mango",
+        "Coconut Milk"
+      ]
+    },
+    {
+      "id": "ks-5",
+      "slug": "kerala-fish-fry",
+      "name": "Kerala Fish Fry",
+      "malayalamName": "മീൻ പൊരിച്ചത്",
+      "description": "Fresh seer or pearl spot marinated in shallots, crushed black pepper, turmeric, and lime, pan-seared crisp in coconut oil.",
+      "category": "Kerala Seafood",
+      "price": 335,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 15,
+      "calories": 390,
+      "region": "Kochi / Alappuzha",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/kerala-fish-fry.webp",
+      "tags": [
+        "Crisp",
+        "Pan Seared"
+      ]
+    },
+    {
+      "id": "ks-6",
+      "slug": "fish-mango-curry",
+      "name": "Fish Mango Curry",
+      "malayalamName": "മാങ്ങാ ഇട്ട മീൻ കറി",
+      "description": "Delicate white fish poached in creamy coconut gravy brightened with tart green mango wedges and curry leaves.",
+      "category": "Kerala Seafood",
+      "price": 345,
+      "isVeg": false,
+      "isAvailable": true,
+      "prepTimeMinutes": 16,
+      "calories": 395,
+      "region": "Thrissur / Kochi",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/fish-mango-curry.webp",
+      "tags": [
+        "Tangy",
+        "Coconut"
+      ]
+    },
+    {
+      "id": "ks-7",
+      "slug": "chemmeen-roast",
+      "name": "Chemmeen Roast",
+      "malayalamName": "ചെമ്മീൻ റോസ്റ്റ്",
+      "description": "Coastal tiger prawns slow-roasted with shallots, tomatoes, fennel, and coconut oil until richly glazed.",
+      "category": "Kerala Seafood",
+      "price": 435,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 16,
+      "calories": 380,
+      "region": "Kochi / Alappuzha",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/chemmeen-roast.webp",
+      "tags": [
+        "Tiger Prawns"
+      ]
+    },
+    {
+      "id": "ks-8",
+      "slug": "prawns-masala",
+      "name": "Prawns Masala",
+      "malayalamName": "ചെമ്മീൻ മസാല",
+      "description": "Juicy prawns simmered in a rich roasted onion, ginger, tomato, and Malabar spice masala.",
+      "category": "Kerala Seafood",
+      "price": 415,
+      "isVeg": false,
+      "isAvailable": true,
+      "prepTimeMinutes": 16,
+      "calories": 400,
+      "region": "Kochi",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/prawns-masala.webp",
+      "tags": [
+        "Curry",
+        "Prawns"
+      ]
+    },
+    {
+      "id": "ks-9",
+      "slug": "prawns-fry",
+      "name": "Prawns Fry",
+      "malayalamName": "ചെമ്മീൻ പൊരിച്ചത്",
+      "description": "Spiced golden-fried prawns tossed with crispy curry leaves, garlic cloves, and crushed pepper.",
+      "category": "Kerala Seafood",
+      "price": 405,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 14,
+      "calories": 370,
+      "region": "Coastal Kerala",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/prawns-fry.webp",
+      "tags": [
+        "Crispy"
+      ]
+    },
+    {
+      "id": "ks-10",
+      "slug": "crab-roast",
+      "name": "Crab Roast",
+      "malayalamName": "ഞണ്ട് റോസ്റ്റ്",
+      "description": "Fresh mud crab claws and shells braised in thick crushed-pepper, shallot, and coconut masala (Njandu Varattiyathu).",
+      "category": "Kerala Seafood",
+      "price": 495,
+      "isVeg": false,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 22,
+      "calories": 420,
+      "region": "Kochi / Alappuzha",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/crab-roast.webp",
+      "tags": [
+        "Njandu",
+        "Seasonal"
+      ]
+    },
+    {
+      "id": "ks-11",
+      "slug": "kallumakkaya-fry",
+      "name": "Kallumakkaya Fry",
+      "malayalamName": "കല്ലുമ്മക്കായ ഫ്രൈ",
+      "description": "Malabar green mussels marinated in red chilli, turmeric, fennel, and ginger, crisp-fried in coconut oil.",
+      "category": "Kerala Seafood",
+      "price": 365,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 16,
+      "calories": 340,
+      "region": "Kozhikode / Kannur",
+      "collections": [
+        "kerala-seafood-festival",
+        "taste-of-malabar"
+      ],
+      "image": "/images/menu/kallumakkaya-fry.webp",
+      "tags": [
+        "Mussels",
+        "Malabar"
+      ]
+    },
+    {
+      "id": "ks-12",
+      "slug": "arikkadukka",
+      "name": "Arikkadukka",
+      "malayalamName": "അരിക്കടുക്ക",
+      "description": "Thalassery delicacy of mussels stuffed with spiced ground rice paste, steamed in shells and pan-seared crisp.",
+      "category": "Kerala Seafood",
+      "price": 385,
+      "isVeg": false,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 20,
+      "calories": 390,
+      "region": "Thalassery / Kannur",
+      "collections": [
+        "kerala-seafood-festival",
+        "taste-of-malabar"
+      ],
+      "image": "/images/menu/arikkadukka.webp",
+      "tags": [
+        "Stuffed Mussels",
+        "Thalassery"
+      ]
+    },
+    {
+      "id": "ks-13",
+      "slug": "kappa-and-fish-curry",
+      "name": "Kappa and Fish Curry",
+      "malayalamName": "കപ്പയും മീൻ കറിയും",
+      "description": "Mashed tapioca tempered with grated coconut, turmeric, and bird’s-eye chilli, paired with tangy red Kerala fish curry.",
+      "category": "Kerala Seafood",
+      "price": 295,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 15,
+      "calories": 560,
+      "region": "Kottayam / Toddy Shop Classic",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/kappa-fish-curry.webp",
+      "tags": [
+        "Tapioca",
+        "Iconic"
+      ]
+    },
+    {
+      "id": "ks-14",
+      "slug": "fish-moilee",
+      "name": "Fish Moilee",
+      "malayalamName": "മീൻ മോളി",
+      "description": "Gentle Syrian Christian delicacy of sear-poached fish fillets in fragrant turmeric coconut milk with ginger and curry leaves.",
+      "category": "Kerala Seafood",
+      "price": 375,
+      "isVeg": false,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 16,
+      "calories": 430,
+      "region": "Kochi / Kottayam",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/fish-moilee.webp",
+      "tags": [
+        "Mild",
+        "Coconut Milk"
+      ]
+    },
+    {
+      "id": "km-1",
+      "slug": "traditional-kerala-sadya",
+      "name": "Traditional Kerala Sadya",
+      "malayalamName": "നാടൻ കേരള സദ്യ",
+      "description": "Ceremonial plantain-leaf feast: red matta rice, parippu with ghee, sambar, avial, thoran, olan, pachadi, upperi, papadam, pickle, and pradhaman.",
+      "category": "Kerala Meals",
+      "price": 395,
+      "isVeg": true,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isChefSpecial": true,
+      "isTodaySpecial": true,
+      "prepTimeMinutes": 15,
+      "calories": 820,
+      "region": "All Kerala",
+      "collections": [
+        "traditional-sadya"
+      ],
+      "image": "/images/menu/kerala-sadya-banana-leaf.webp",
+      "tags": [
+        "Banana Leaf",
+        "Festive Feast"
+      ]
+    },
+    {
+      "id": "km-2",
+      "slug": "kerala-vegetarian-meals",
+      "name": "Kerala Vegetarian Meals",
+      "malayalamName": "കേരള വെജ് ഊണ്",
+      "description": "Everyday Kerala lunch on banana leaf featuring matta rice, sambar, moru curry, two seasonal thoran/mezhukkupuratti sides, papadam, and pickle.",
+      "category": "Kerala Meals",
+      "price": 225,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 12,
+      "calories": 640,
+      "region": "All Kerala",
+      "collections": [
+        "traditional-sadya"
+      ],
+      "image": "/images/menu/kerala-vegetarian-meals.webp",
+      "tags": [
+        "Daily Meals",
+        "Pure Veg"
+      ]
+    },
+    {
+      "id": "km-3",
+      "slug": "kerala-fish-meals",
+      "name": "Kerala Fish Meals",
+      "malayalamName": "കേരള മീൻ ഊണ്",
+      "description": "Steamed red matta rice served with spicy fish curry, crisp fish fry piece, vegetable thoran, moru, papadam, and mango pickle.",
+      "category": "Kerala Meals",
+      "price": 315,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 14,
+      "calories": 690,
+      "region": "Coastal Kerala",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/kerala-fish-meals.webp",
+      "tags": [
+        "Meals",
+        "Seafood"
+      ]
+    },
+    {
+      "id": "km-4",
+      "slug": "rice-and-sambar",
+      "name": "Rice and Sambar",
+      "malayalamName": "ചോറും സാമ്പാറും",
+      "description": "Wholesome Kerala red matta rice served with aromatic lentil-vegetable sambar, cabbage thoran, and crisp papadam.",
+      "category": "Kerala Meals",
+      "price": 165,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 10,
+      "calories": 490,
+      "region": "All Kerala",
+      "collections": [
+        "traditional-sadya"
+      ],
+      "image": "/images/menu/rice-sambar.webp",
+      "tags": [
+        "Matta Rice",
+        "Comfort"
+      ]
+    },
+    {
+      "id": "km-5",
+      "slug": "rice-and-fish-curry",
+      "name": "Rice and Fish Curry",
+      "malayalamName": "ചോറും മീൻ കറിയും",
+      "description": "Steaming Kerala matta rice paired with earthenware kudampuli fish curry and pickled shallots.",
+      "category": "Kerala Meals",
+      "price": 245,
+      "isVeg": false,
+      "isAvailable": true,
+      "prepTimeMinutes": 12,
+      "calories": 540,
+      "region": "Alappuzha / Kottayam",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/kerala-fish-meals.webp",
+      "tags": [
+        "Matta Rice"
+      ]
+    },
+    {
+      "id": "km-6",
+      "slug": "kappa-and-meen-curry",
+      "name": "Kappa and Meen Curry",
+      "malayalamName": "കപ്പയും മീൻ കറിയും",
+      "description": "Steamed spiced cassava (kappa puzhukku) mashed with coconut-turmeric paste and served with red Meen Mulakittathu.",
+      "category": "Kerala Meals",
+      "price": 295,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 15,
+      "calories": 560,
+      "region": "Central Kerala",
+      "collections": [
+        "kerala-seafood-festival"
+      ],
+      "image": "/images/menu/kappa-fish-curry.webp",
+      "tags": [
+        "Kappa"
+      ]
+    },
+    {
+      "id": "km-7",
+      "slug": "ghee-rice-and-chicken-curry",
+      "name": "Ghee Rice and Chicken Curry",
+      "malayalamName": "നെയ്‌ച്ചോറും കോഴിക്കറിയും",
+      "description": "Malabar Neychoru (Kaima rice cooked in pure ghee, cloves, cardamom, cashews, and raisins) paired with Nadan Kozhi Curry.",
+      "category": "Kerala Meals",
+      "price": 295,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 16,
+      "calories": 670,
+      "region": "Kozhikode / Malabar",
+      "collections": [
+        "taste-of-malabar",
+        "kozhikode-specials"
+      ],
+      "image": "/images/menu/ghee-rice-chicken.webp",
+      "tags": [
+        "Neychoru",
+        "Malabar"
+      ]
+    },
+    {
+      "id": "km-8",
+      "slug": "matta-rice-and-beef-curry",
+      "name": "Matta Rice and Beef Curry",
+      "malayalamName": "മട്ട അരിയും ബീഫ് കറിയും",
+      "description": "Red matta rice served alongside slow-simmered Kerala roasted-coconut beef curry and spiced thoran.",
+      "category": "Kerala Meals",
+      "price": 315,
+      "isVeg": false,
+      "isAvailable": true,
+      "isSpicy": true,
+      "prepTimeMinutes": 16,
+      "calories": 680,
+      "region": "Kottayam / Thrissur",
+      "collections": [
+        "taste-of-malabar"
+      ],
+      "image": "/images/menu/matta-rice-beef.webp",
+      "tags": [
+        "Matta Rice"
+      ]
+    },
+    {
+      "id": "sn-1",
+      "slug": "pazhampori",
+      "name": "Pazhampori",
+      "malayalamName": "പഴംപൊരി",
+      "description": "Ripe Nendran plantain slices dipped in a crisp golden sweet batter and fried fresh—Kerala’s beloved tea-time classic.",
+      "category": "Snacks & Street Food",
+      "price": 85,
+      "isVeg": true,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 8,
+      "calories": 280,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/pazhampori.webp",
+      "tags": [
+        "Nendran Banana",
+        "Tea Time"
+      ]
+    },
+    {
+      "id": "sn-2",
+      "slug": "parippuvada",
+      "name": "Parippuvada",
+      "malayalamName": "പരിപ്പുവട",
+      "description": "Crunchy chana-dal lentil fritters studded with shallots, ginger, green chilli, and curry leaves.",
+      "category": "Snacks & Street Food",
+      "price": 75,
+      "isVeg": true,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 8,
+      "calories": 250,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/parippuvada.webp",
+      "tags": [
+        "Crunchy",
+        "Lentil"
+      ]
+    },
+    {
+      "id": "sn-3",
+      "slug": "uzhunnu-vada",
+      "name": "Uzhunnu Vada",
+      "malayalamName": "ഉഴുന്നുവട",
+      "description": "Golden crisp black-gram doughnuts speckled with whole black peppercorns and curry leaves, served with coconut chutney.",
+      "category": "Snacks & Street Food",
+      "price": 80,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 8,
+      "calories": 260,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-evening-snacks",
+        "kerala-breakfast"
+      ],
+      "image": "/images/menu/uzhunnu-vada.webp",
+      "tags": [
+        "Crisp"
+      ]
+    },
+    {
+      "id": "sn-4",
+      "slug": "sukhiyan",
+      "name": "Sukhiyan",
+      "malayalamName": "സുഖിയൻ",
+      "description": "Sweet green-gram and jaggery-cardamom balls coated in crisp batter and golden fried.",
+      "category": "Snacks & Street Food",
+      "price": 85,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 8,
+      "calories": 270,
+      "region": "Central Kerala",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/sukhiyan.webp",
+      "tags": [
+        "Sweet Snack",
+        "Jaggery"
+      ]
+    },
+    {
+      "id": "sn-5",
+      "slug": "unnakaya",
+      "name": "Unnakaya",
+      "malayalamName": "ഉന്നക്കായ",
+      "description": "Spindle-shaped Malabar treat of mashed ripe plantain stuffed with cardamom-scented coconut, cashews, and raisins.",
+      "category": "Snacks & Street Food",
+      "price": 115,
+      "isVeg": true,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 10,
+      "calories": 290,
+      "region": "Kozhikode / Thalassery",
+      "collections": [
+        "kerala-evening-snacks",
+        "taste-of-malabar",
+        "kozhikode-specials"
+      ],
+      "image": "/images/menu/unnakaya.webp",
+      "tags": [
+        "Malabar",
+        "Plantain"
+      ]
+    },
+    {
+      "id": "sn-6",
+      "slug": "kozhukatta",
+      "name": "Kozhukatta",
+      "malayalamName": "കൊഴുക്കട്ട",
+      "description": "Soft steamed rice-flour dumplings filled with grated coconut, palm jaggery, and crushed cardamom.",
+      "category": "Snacks & Street Food",
+      "price": 90,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 10,
+      "calories": 230,
+      "region": "Thrissur / Kottayam",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/kozhukatta.webp",
+      "tags": [
+        "Steamed",
+        "Jaggery"
+      ]
+    },
+    {
+      "id": "sn-7",
+      "slug": "ela-ada",
+      "name": "Ela Ada",
+      "malayalamName": "ഇല അട",
+      "description": "Rice-paste parcels filled with sweet coconut-jaggery, folded inside fresh plantain leaves and steamed.",
+      "category": "Snacks & Street Food",
+      "price": 95,
+      "isVeg": true,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 12,
+      "calories": 240,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/ela-ada.webp",
+      "tags": [
+        "Banana Leaf",
+        "Steamed"
+      ]
+    },
+    {
+      "id": "sn-8",
+      "slug": "mutta-puffs",
+      "name": "Mutta Puffs",
+      "malayalamName": "മുട്ട പഫ്സ്",
+      "description": "Flaky bakery-style puff pastry filled with half a boiled egg and caramelized pepper-shallot masala.",
+      "category": "Snacks & Street Food",
+      "price": 65,
+      "isVeg": false,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 8,
+      "calories": 310,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/mutta-puffs.webp",
+      "tags": [
+        "Bakery Classic"
+      ]
+    },
+    {
+      "id": "sn-9",
+      "slug": "chicken-cutlet",
+      "name": "Chicken Cutlet",
+      "malayalamName": "ചിക്കൻ കട്ലറ്റ്",
+      "description": "Crisp breadcrumb-coated patties of spiced shredded chicken, potato, ginger, and curry leaves.",
+      "category": "Snacks & Street Food",
+      "price": 125,
+      "isVeg": false,
+      "isAvailable": true,
+      "prepTimeMinutes": 10,
+      "calories": 320,
+      "region": "Kochi / Thrissur",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/chicken-cutlet.webp",
+      "tags": [
+        "Crispy"
+      ]
+    },
+    {
+      "id": "sn-10",
+      "slug": "beef-cutlet",
+      "name": "Beef Cutlet",
+      "malayalamName": "ബീഫ് കട്ലറ്റ്",
+      "description": "Traditional Kerala-style spiced minced beef and potato patties crumbed and fried crisp.",
+      "category": "Snacks & Street Food",
+      "price": 135,
+      "isVeg": false,
+      "isAvailable": true,
+      "prepTimeMinutes": 10,
+      "calories": 340,
+      "region": "Kottayam / Kochi",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/beef-cutlet.webp",
+      "tags": [
+        "Pepper Spiced"
+      ]
+    },
+    {
+      "id": "sn-11",
+      "slug": "banana-chips",
+      "name": "Banana Chips",
+      "malayalamName": "കായ വറുത്തത്",
+      "description": "Paper-thin raw Nendran banana crisps fried in pure coconut oil and lightly salted with turmeric.",
+      "category": "Snacks & Street Food",
+      "price": 95,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 4,
+      "calories": 260,
+      "region": "Kozhikode / Thrissur",
+      "collections": [
+        "kerala-evening-snacks",
+        "traditional-sadya"
+      ],
+      "image": "/images/menu/banana-chips.webp",
+      "tags": [
+        "Coconut Oil",
+        "Crisp"
+      ]
+    },
+    {
+      "id": "sn-12",
+      "slug": "achappam",
+      "name": "Achappam",
+      "malayalamName": "അച്ചപ്പം",
+      "description": "Delicate rosette-shaped Kerala rice cookies scented with black sesame seeds and coconut milk.",
+      "category": "Snacks & Street Food",
+      "price": 95,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 5,
+      "calories": 220,
+      "region": "Central Kerala",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/achappam.webp",
+      "tags": [
+        "Rose Cookie",
+        "Crisp"
+      ]
+    },
+    {
+      "id": "sn-13",
+      "slug": "kuzhalappam",
+      "name": "Kuzhalappam",
+      "malayalamName": "കുഴലപ്പം",
+      "description": "Crisp fried rice-flour curls flavoured with cumin, garlic, shallots, and roasted sesame.",
+      "category": "Snacks & Street Food",
+      "price": 95,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 5,
+      "calories": 240,
+      "region": "Kottayam / Angamaly",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/kuzhalappam.webp",
+      "tags": [
+        "Traditional"
+      ]
+    },
+    {
+      "id": "sn-14",
+      "slug": "vattayappam",
+      "name": "Vattayappam",
+      "malayalamName": "വട്ടയപ്പം",
+      "description": "Fluffy, snow-white steamed rice-coconut cakes dotted with raisins and cashews, subtly scented with cardamom.",
+      "category": "Snacks & Street Food",
+      "price": 110,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 10,
+      "calories": 250,
+      "region": "Central Kerala",
+      "collections": [
+        "kerala-evening-snacks",
+        "kerala-breakfast"
+      ],
+      "image": "/images/menu/vattayappam.webp",
+      "tags": [
+        "Steamed",
+        "Soft"
+      ]
+    },
+    {
+      "id": "sn-15",
+      "slug": "neyyappam",
+      "name": "Neyyappam",
+      "malayalamName": "നെയ്യപ്പം",
+      "description": "Ghee-fried jaggery and rice dumplings spiced with dry ginger, cardamom, and coconut bits.",
+      "category": "Snacks & Street Food",
+      "price": 95,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 8,
+      "calories": 280,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/neyyappam.webp",
+      "tags": [
+        "Ghee",
+        "Jaggery"
+      ]
+    },
+    {
+      "id": "kd-1",
+      "slug": "palada-pradhaman",
+      "name": "Palada Pradhaman",
+      "malayalamName": "പാലട പ്രഥമൻ",
+      "description": "Delicate rice ada flakes slow-simmered in caramelized milk until blush pink and silky rich.",
+      "category": "Kerala Desserts",
+      "price": 175,
+      "isVeg": true,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isChefSpecial": true,
+      "isTodaySpecial": true,
+      "prepTimeMinutes": 6,
+      "calories": 340,
+      "region": "Palakkad / Thrissur",
+      "collections": [
+        "kerala-desserts",
+        "traditional-sadya"
+      ],
+      "image": "/images/menu/palada-pradhaman.webp",
+      "tags": [
+        "Payasam",
+        "Festive"
+      ]
+    },
+    {
+      "id": "kd-2",
+      "slug": "ada-pradhaman",
+      "name": "Ada Pradhaman",
+      "malayalamName": "അട പ്രഥമൻ",
+      "description": "Rice ada cooked in dark palm jaggery and layered coconut milk, finished with ghee-toasted cashews and coconut slices.",
+      "category": "Kerala Desserts",
+      "price": 175,
+      "isVeg": true,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 6,
+      "calories": 360,
+      "region": "Central Kerala",
+      "collections": [
+        "kerala-desserts",
+        "traditional-sadya"
+      ],
+      "image": "/images/menu/ada-pradhaman.webp",
+      "tags": [
+        "Jaggery",
+        "Coconut Milk"
+      ]
+    },
+    {
+      "id": "kd-3",
+      "slug": "parippu-payasam",
+      "name": "Parippu Payasam",
+      "malayalamName": "പരിപ്പ് പായസം",
+      "description": "Roasted split moong dal simmered in melted jaggery, coconut milk, and dry ginger spice.",
+      "category": "Kerala Desserts",
+      "price": 155,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 6,
+      "calories": 330,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-desserts",
+        "traditional-sadya"
+      ],
+      "image": "/images/menu/parippu-payasam.webp",
+      "tags": [
+        "Moong Dal",
+        "Jaggery"
+      ]
+    },
+    {
+      "id": "kd-4",
+      "slug": "paal-payasam",
+      "name": "Paal Payasam",
+      "malayalamName": "പാൽ പായസം",
+      "description": "Temple-style creamy milk payasam slow-reduced with unakkalari red rice and sugar.",
+      "category": "Kerala Desserts",
+      "price": 165,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 6,
+      "calories": 320,
+      "region": "Ambalappuzha / Thrissur",
+      "collections": [
+        "kerala-desserts"
+      ],
+      "image": "/images/menu/paal-payasam.webp",
+      "tags": [
+        "Classic",
+        "Milk"
+      ]
+    },
+    {
+      "id": "kd-5",
+      "slug": "unniyappam",
+      "name": "Unniyappam",
+      "malayalamName": "ഉണ്ണിയപ്പം",
+      "description": "Warm, caramelized banana, jaggery, and rice-batter fritters fried in ghee with black sesame and roasted coconut bits.",
+      "category": "Kerala Desserts",
+      "price": 115,
+      "isVeg": true,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 8,
+      "calories": 290,
+      "region": "Kottayam / All Kerala",
+      "collections": [
+        "kerala-desserts",
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/unniyappam.webp",
+      "tags": [
+        "Caramelized",
+        "Ghee"
+      ]
+    },
+    {
+      "id": "kd-6",
+      "slug": "elaneer-pudding",
+      "name": "Elaneer Pudding",
+      "malayalamName": "ഇളനീർ പുഡ്ഡിംഗ്",
+      "description": "Chilled, cloud-soft tender coconut pudding made with fresh tender coconut water, creamy pulp, and condensed milk.",
+      "category": "Kerala Desserts",
+      "price": 185,
+      "isVeg": true,
+      "isAvailable": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 5,
+      "calories": 280,
+      "region": "Kozhikode / Kochi",
+      "collections": [
+        "kerala-desserts"
+      ],
+      "image": "/images/menu/elaneer-pudding.webp",
+      "tags": [
+        "Chilled",
+        "Tender Coconut"
+      ]
+    },
+    {
+      "id": "kd-7",
+      "slug": "tender-coconut-payasam",
+      "name": "Tender Coconut Payasam",
+      "malayalamName": "ഇളനീർ പായസം",
+      "description": "Delicate chilled dessert blending soft tender coconut ribbons with reduced milk and crushed cardamom.",
+      "category": "Kerala Desserts",
+      "price": 195,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 5,
+      "calories": 310,
+      "region": "Malabar",
+      "collections": [
+        "kerala-desserts"
+      ],
+      "image": "/images/menu/tender-coconut-payasam.webp",
+      "tags": [
+        "Refreshing",
+        "Chilled"
+      ]
+    },
+    {
+      "id": "kd-8",
+      "slug": "kozhikode-halwa",
+      "name": "Kozhikode Halwa",
+      "malayalamName": "കോഴിക്കോടൻ ഹൽവ",
+      "description": "Glossy, slow-cooked wheat halwa made with pure coconut oil, jaggery, and toasted cashews from Kozhikode’s Mittayi Theruvu tradition.",
+      "category": "Kerala Desserts",
+      "price": 145,
+      "isVeg": true,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 4,
+      "calories": 350,
+      "region": "Kozhikode",
+      "collections": [
+        "kerala-desserts",
+        "kozhikode-specials"
+      ],
+      "image": "/images/menu/kozhikode-halwa.webp",
+      "tags": [
+        "Kozhikode",
+        "Heritage Sweet"
+      ]
+    },
+    {
+      "id": "bv-1",
+      "slug": "sulaimani",
+      "name": "Sulaimani",
+      "malayalamName": "സുലൈമാനി",
+      "description": "Kozhikode’s signature amber spiced black tea brewed with cardamom, cloves, cinnamon, jaggery, and fresh lime.",
+      "category": "Beverages",
+      "price": 65,
+      "isVeg": true,
+      "isAvailable": true,
+      "isBestseller": true,
+      "isChefSpecial": true,
+      "prepTimeMinutes": 4,
+      "calories": 45,
+      "region": "Kozhikode / Malabar",
+      "collections": [
+        "taste-of-malabar",
+        "kozhikode-specials"
+      ],
+      "image": "/images/menu/sulaimani.webp",
+      "tags": [
+        "Digestif",
+        "Malabar"
+      ]
+    },
+    {
+      "id": "bv-2",
+      "slug": "kerala-chaya",
+      "name": "Kerala Chaya",
+      "malayalamName": "കേരള ചായ",
+      "description": "Frothy, meter-pulled strong Assam-Munnar milk tea brewed fresh in a brass samovar.",
+      "category": "Beverages",
+      "price": 45,
+      "isVeg": true,
+      "isAvailable": true,
+      "isBestseller": true,
+      "prepTimeMinutes": 4,
+      "calories": 95,
+      "region": "All Kerala",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/kerala-chaya.webp",
+      "tags": [
+        "Munnar Tea",
+        "Hot"
+      ]
+    },
+    {
+      "id": "bv-3",
+      "slug": "masala-tea",
+      "name": "Masala Tea",
+      "malayalamName": "മസാല ചായ",
+      "description": "Freshly pounded green cardamom, ginger, and cinnamon simmered with high-grown Munnar tea leaves and milk.",
+      "category": "Beverages",
+      "price": 55,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 5,
+      "calories": 105,
+      "region": "Munnar / Wayanad",
+      "collections": [
+        "kerala-evening-snacks"
+      ],
+      "image": "/images/menu/masala-tea.webp",
+      "tags": [
+        "Spiced"
+      ]
+    },
+    {
+      "id": "bv-4",
+      "slug": "filter-coffee",
+      "name": "Filter Coffee",
+      "malayalamName": "ഫിൽട്ടർ കാപ്പി",
+      "description": "Wayanad Arabica decoction poured into frothed farm milk and served hot in traditional brass davara-tumbler.",
+      "category": "Beverages",
+      "price": 65,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 4,
+      "calories": 110,
+      "region": "Wayanad / Palakkad",
+      "collections": [
+        "kerala-breakfast"
+      ],
+      "image": "/images/menu/filter-coffee.webp",
+      "tags": [
+        "Wayanad Coffee"
+      ]
+    },
+    {
+      "id": "bv-5",
+      "slug": "sambharam",
+      "name": "Sambharam",
+      "malayalamName": "സംഭാരം",
+      "description": "Cooling spiced Kerala buttermilk churned with crushed ginger, green chillies, shallots, and curry leaves.",
+      "category": "Beverages",
+      "price": 55,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 4,
+      "calories": 65,
+      "region": "All Kerala",
+      "collections": [
+        "traditional-sadya"
+      ],
+      "image": "/images/menu/sambharam.webp",
+      "tags": [
+        "Probiotic",
+        "Cooling"
+      ]
+    },
+    {
+      "id": "bv-6",
+      "slug": "fresh-lime",
+      "name": "Fresh Lime",
+      "malayalamName": "നാരങ്ങാവെള്ളം",
+      "description": "Chilled hand-pressed lime cooler with garden mint and a hint of roasted cumin or sweet syrup.",
+      "category": "Beverages",
+      "price": 60,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 4,
+      "calories": 70,
+      "region": "All Kerala",
+      "image": "/images/menu/fresh-lime.webp",
+      "tags": [
+        "Chilled"
+      ]
+    },
+    {
+      "id": "bv-7",
+      "slug": "tender-coconut-water",
+      "name": "Tender Coconut Water",
+      "malayalamName": "ഇളനീർ",
+      "description": "Chilled natural tender coconut water served straight with soft Malai kernel.",
+      "category": "Beverages",
+      "price": 95,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 3,
+      "calories": 60,
+      "region": "Coastal Kerala",
+      "image": "/images/menu/tender-coconut-water.webp",
+      "tags": [
+        "Natural",
+        "Hydrating"
+      ]
+    },
+    {
+      "id": "bv-8",
+      "slug": "fresh-fruit-juices",
+      "name": "Fresh Fruit Juices",
+      "malayalamName": "ഫ്രഷ് ജ്യൂസ്",
+      "description": "Seasonal cold-pressed Kerala pineapple, mango, or watermelon juice with zero added preservatives.",
+      "category": "Beverages",
+      "price": 115,
+      "isVeg": true,
+      "isAvailable": true,
+      "prepTimeMinutes": 5,
+      "calories": 120,
+      "region": "Vazhakulam / Thrissur",
+      "image": "/images/menu/fresh-fruit-juice.webp",
+      "tags": [
+        "Seasonal Fruit"
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "id": "01",
+      "label": "Table 01",
+      "section": "Indoor Dining",
+      "capacity": 2,
+      "isActive": true
+    },
+    {
+      "id": "02",
+      "label": "Table 02",
+      "section": "Indoor Dining",
+      "capacity": 4,
+      "isActive": true,
+      "currentOrderId": "ORD-7102"
+    },
+    {
+      "id": "03",
+      "label": "Table 03",
+      "section": "Indoor Dining",
+      "capacity": 2,
+      "isActive": true
+    },
+    {
+      "id": "04",
+      "label": "Table 04",
+      "section": "Indoor Dining",
+      "capacity": 6,
+      "isActive": true,
+      "currentOrderId": "ORD-7104"
+    },
+    {
+      "id": "05",
+      "label": "Table 05",
+      "section": "Courtyard Verandah",
+      "capacity": 4,
+      "isActive": true
+    },
+    {
+      "id": "06",
+      "label": "Table 06",
+      "section": "Courtyard Verandah",
+      "capacity": 4,
+      "isActive": true
+    },
+    {
+      "id": "07",
+      "label": "Table 07",
+      "section": "Courtyard Verandah",
+      "capacity": 2,
+      "isActive": true,
+      "currentOrderId": "ORD-7101"
+    },
+    {
+      "id": "08",
+      "label": "Table 08",
+      "section": "Indoor Dining",
+      "capacity": 4,
+      "isActive": true
+    },
+    {
+      "id": "09",
+      "label": "Table 09",
+      "section": "Malabar Lounge",
+      "capacity": 8,
+      "isActive": true
+    },
+    {
+      "id": "10",
+      "label": "Table 10",
+      "section": "Malabar Lounge",
+      "capacity": 6,
+      "isActive": true
+    },
+    {
+      "id": "11",
+      "label": "Table 11",
+      "section": "Chef Counter",
+      "capacity": 2,
+      "isActive": true
+    },
+    {
+      "id": "12",
+      "label": "Table 12",
+      "section": "Chef Counter",
+      "capacity": 2,
+      "isActive": true
+    }
+  ],
+  "orders": [
+    {
+      "id": "ORD-7106",
+      "tableNumber": "05",
+      "orderType": "dine-in",
+      "items": [
+        {
+          "menuItemId": "kb-1",
+          "name": "Puttu and Kadala Curry",
+          "price": 185,
+          "quantity": 2,
+          "isVeg": true
+        },
+        {
+          "menuItemId": "ms-2",
+          "name": "Thalassery Chicken Biryani",
+          "price": 345,
+          "quantity": 1,
+          "isVeg": false
+        }
+      ],
+      "subtotal": 715,
+      "tax": 35.75,
+      "total": 750.75,
+      "status": "pending",
+      "paymentStatus": "unpaid",
+      "paymentMethod": "counter",
+      "customerName": "Table 05",
+      "specialInstructions": "Less spicy · Serve hot.",
+      "createdAt": 1796228383274,
+      "editExpiresAt": 1796228653274,
+      "editingLocked": false,
+      "history": [
+        {
+          "timestamp": 1796228383274,
+          "action": "Order placed via Table 05 QR",
+          "actor": "customer"
+        }
+      ]
+    },
+    {
+      "id": "ORD-7104",
+      "tableNumber": "04",
+      "orderType": "dine-in",
+      "items": [
+        {
+          "menuItemId": "ms-1",
+          "name": "Kozhikode Chicken Biryani",
+          "price": 325,
+          "quantity": 2,
+          "isVeg": false
+        },
+        {
+          "menuItemId": "ks-1",
+          "name": "Karimeen Pollichathu",
+          "price": 545,
+          "quantity": 1,
+          "isVeg": false
+        },
+        {
+          "menuItemId": "bv-1",
+          "name": "Sulaimani",
+          "price": 65,
+          "quantity": 2,
+          "isVeg": true
+        }
+      ],
+      "subtotal": 1325,
+      "tax": 66.25,
+      "total": 1391.25,
+      "status": "preparing",
+      "paymentStatus": "paid",
+      "paymentMethod": "upi",
+      "transactionRef": "UPI_TXN_982410",
+      "customerName": "Table 04",
+      "specialInstructions": "Serve Sulaimani after biryani course.",
+      "createdAt": 1796227723274,
+      "editExpiresAt": 1796227843274,
+      "editingLocked": true,
+      "history": [
+        {
+          "timestamp": 1796227723274,
+          "action": "Order placed via Table 04 QR",
+          "actor": "customer"
+        },
+        {
+          "timestamp": 1796227723274,
+          "action": "Payment verified: ₹1,391.25 via UPI",
+          "actor": "system"
+        },
+        {
+          "timestamp": 1796227843274,
+          "action": "Preparing in Malabar kitchen",
+          "actor": "waiter"
+        }
+      ]
+    },
+    {
+      "id": "ORD-7102",
+      "tableNumber": "02",
+      "orderType": "dine-in",
+      "items": [
+        {
+          "menuItemId": "km-1",
+          "name": "Traditional Kerala Sadya",
+          "price": 395,
+          "quantity": 2,
+          "isVeg": true
+        },
+        {
+          "menuItemId": "kd-1",
+          "name": "Palada Pradhaman",
+          "price": 175,
+          "quantity": 1,
+          "isVeg": true
+        }
+      ],
+      "subtotal": 965,
+      "tax": 48.25,
+      "total": 1013.25,
+      "status": "ready",
+      "paymentStatus": "unpaid",
+      "paymentMethod": "counter",
+      "customerName": "Table 02",
+      "specialInstructions": "Extra papadam and warm water.",
+      "createdAt": 1796227063274,
+      "editExpiresAt": 1796227183274,
+      "editingLocked": true,
+      "history": [
+        {
+          "timestamp": 1796227063274,
+          "action": "Order placed via Table 02 QR",
+          "actor": "customer"
+        },
+        {
+          "timestamp": 1796228143274,
+          "action": "Sadya leaf plated & ready to serve",
+          "actor": "waiter"
+        }
+      ]
+    },
+    {
+      "id": "ORD-7101",
+      "tableNumber": "07",
+      "orderType": "dine-in",
+      "items": [
+        {
+          "menuItemId": "kb-2",
+          "name": "Appam and Chicken Stew",
+          "price": 265,
+          "quantity": 2,
+          "isVeg": false
+        },
+        {
+          "menuItemId": "ms-11",
+          "name": "Beef Ularthiyathu",
+          "price": 345,
+          "quantity": 1,
+          "isVeg": false
+        },
+        {
+          "menuItemId": "bv-4",
+          "name": "Filter Coffee",
+          "price": 65,
+          "quantity": 2,
+          "isVeg": true
+        }
+      ],
+      "subtotal": 1005,
+      "tax": 50.25,
+      "total": 1055.25,
+      "status": "served",
+      "paymentStatus": "paid",
+      "paymentMethod": "card",
+      "transactionRef": "CARD_TXN_774901",
+      "customerName": "Table 07",
+      "createdAt": 1796225863274,
+      "editExpiresAt": 1796225983274,
+      "editingLocked": true,
+      "history": [
+        {
+          "timestamp": 1796225863274,
+          "action": "Order placed at Table 07",
+          "actor": "customer"
+        },
+        {
+          "timestamp": 1796226763274,
+          "action": "Served at table",
+          "actor": "waiter"
+        },
+        {
+          "timestamp": 1796227663274,
+          "action": "Settled via card terminal",
+          "actor": "waiter"
+        }
+      ]
+    }
+  ],
+  "websiteConfig": {
+    "restaurantName": "ADUKKALA",
+    "malayalamName": "അടുക്കള",
+    "tagline": "The Heart of Kerala Flavours.",
+    "malayalamTagline": "നാടിന്റെ രുചി, സ്നേഹത്തോടെ.",
+    "heroHeadline": "Discover the Authentic Taste of Kerala.",
+    "heroSubheadline": "From the aromatic kitchens of Malabar to the traditional flavours of Kerala, അടുക്കള brings you authentic food, prepared with love and served with tradition.",
+    "brandColor": "#596B45",
+    "phone": "Configure phone in Admin Settings",
+    "whatsapp": "Configure WhatsApp in Admin Settings",
+    "email": "Configure email in Admin Settings",
+    "address": "Configure restaurant street address in Admin Settings / Site Studio",
+    "deliveryAreas": "Configure delivery neighbourhoods in Admin Settings",
+    "openingHours": "Configure daily opening hours in Admin Settings",
+    "websiteUrl": "",
+    "priceRange": "₹₹",
+    "isPublished": true,
+    "lastPublishedAt": "Configured locally"
+  }
+}
