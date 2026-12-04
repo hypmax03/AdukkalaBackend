@@ -5,33 +5,49 @@ import { MenuItem } from '../models/MenuItem.js';
 import { resolveAuthenticatedUser } from '../middleware/auth.js';
 import {
   createRazorpayOrder,
+  createRazorpayRefund,
   isRazorpayConfigured,
   verifyRazorpaySignature
 } from '../utils/razorpay.js';
 
-const toClientOrder = (o) => ({
-  id: o.orderNumber,
-  publicToken: o.publicToken,
-  tableNumber: o.tableNumber,
-  orderType: o.orderType || 'dine-in',
-  items: o.items,
-  subtotal: o.subtotal,
-  tax: o.tax,
-  total: o.total,
-  status: o.status,
-  paymentStatus: o.paymentStatus,
-  paymentMethod: o.paymentMethod,
-  transactionRef: o.transactionRef,
-  razorpayOrderId: o.razorpayOrderId,
-  razorpayPaymentId: o.razorpayPaymentId,
-  paymentVerifiedAt: o.paymentVerifiedAt ? new Date(o.paymentVerifiedAt).getTime() : undefined,
-  customerName: o.customerName || `Table ${o.tableNumber}`,
-  specialInstructions: o.specialInstructions,
-  createdAt: new Date(o.createdAt).getTime(),
-  editExpiresAt: o.editExpiresAt,
-  editingLocked: Boolean(o.editingLocked),
-  history: o.history || []
-});
+const CANCELLATION_WINDOW_MS = 120 * 1000;
+const CANCELLABLE_STATUSES = ['pending', 'accepted'];
+const CANCELLED_STATUSES = new Set(['CANCELLED', 'rejected']);
+
+const toClientOrder = (o) => {
+  const createdMs = new Date(o.createdAt).getTime();
+  return {
+    id: o.orderNumber,
+    publicToken: o.publicToken,
+    tableNumber: o.tableNumber,
+    orderType: o.orderType || 'dine-in',
+    items: o.items,
+    subtotal: o.subtotal,
+    tax: o.tax,
+    total: o.total,
+    status: o.status,
+    paymentStatus: o.paymentStatus,
+    paymentMethod: o.paymentMethod,
+    transactionRef: o.transactionRef,
+    razorpayOrderId: o.razorpayOrderId,
+    razorpayPaymentId: o.razorpayPaymentId,
+    paymentVerifiedAt: o.paymentVerifiedAt ? new Date(o.paymentVerifiedAt).getTime() : undefined,
+    cancelledAt: o.cancelledAt ? new Date(o.cancelledAt).getTime() : undefined,
+    cancelledBy: o.cancelledBy,
+    cancellationReason: o.cancellationReason,
+    refundStatus: o.refundStatus || 'NONE',
+    refundId: o.refundId,
+    refundNotes: o.refundNotes,
+    customerName: o.customerName || `Table ${o.tableNumber}`,
+    specialInstructions: o.specialInstructions,
+    createdAt: createdMs,
+    cancellationDeadline: createdMs + CANCELLATION_WINDOW_MS,
+    serverNow: Date.now(),
+    editExpiresAt: o.editExpiresAt,
+    editingLocked: Boolean(o.editingLocked || CANCELLED_STATUSES.has(o.status)),
+    history: o.history || []
+  };
+};
 
 const PAID_STATUSES = new Set(['PAID', 'paid']);
 const isOrderPaid = (order) => PAID_STATUSES.has(order?.paymentStatus);
@@ -192,7 +208,7 @@ export async function createOrder(req, res) {
       if (
         recentOrder &&
         !isOrderPaid(recentOrder) &&
-        recentOrder.status !== 'rejected' &&
+        !CANCELLED_STATUSES.has(recentOrder.status) &&
         JSON.stringify(recentOrder.items.map((i) => `${i.menuItemId}:${i.quantity}`).sort()) ===
           JSON.stringify(resolvedItems.map((i) => `${i.menuItemId}:${i.quantity}`).sort())
       ) {
@@ -261,7 +277,12 @@ export async function listOrders(_req, res) {
 }
 
 export async function getMyOrders(req, res) {
-  const orders = await Order.find({ userId: req.user.id }).sort({ createdAt: -1 }).lean();
+  const orders = await Order.find({
+    userId: req.user.id,
+    status: { $ne: 'CANCELLED' }
+  })
+    .sort({ createdAt: -1 })
+    .lean();
   return res.json({ orders: orders.map(toClientOrder) });
 }
 
@@ -271,7 +292,12 @@ export async function getOrdersForTable(req, res) {
   if (!tableExists) {
     return res.status(404).json({ error: `Table "${tableNumber}" not found.` });
   }
-  const orders = await Order.find({ tableNumber }).sort({ createdAt: -1 }).lean();
+  const orders = await Order.find({
+    tableNumber,
+    status: { $ne: 'CANCELLED' }
+  })
+    .sort({ createdAt: -1 })
+    .lean();
   return res.json({ orders: orders.map(toClientOrder) });
 }
 
@@ -311,8 +337,16 @@ export async function updateOrderStatus(req, res) {
   }
   const order = await Order.findOne({ orderNumber: orderId });
   if (!order) return res.status(404).json({ error: 'Order not found.' });
+  if (CANCELLED_STATUSES.has(order.status)) {
+    return res.status(400).json({ error: 'Cancelled orders cannot be processed or reopened.' });
+  }
 
   order.status = status;
+  if (status === 'rejected') {
+    order.editingLocked = true;
+    order.cancelledAt = new Date();
+    order.cancelledBy = req.user?.role || 'staff';
+  }
   order.history.push({
     timestamp: Date.now(),
     action: `Status updated to "${status.toUpperCase()}"`,
@@ -337,6 +371,10 @@ export async function updateOrderPayment(req, res) {
   if (!order) return res.status(404).json({ error: 'Order not found.' });
 
   const markingPaid = PAID_STATUSES.has(paymentStatus);
+  const markingRefunded = paymentStatus === 'REFUNDED' || paymentStatus === 'refunded';
+  if (CANCELLED_STATUSES.has(order.status) && !markingRefunded) {
+    return res.status(400).json({ error: 'Cancelled orders cannot be marked as paid.' });
+  }
   const targetsOnlineMethod =
     order.paymentMethod === 'RAZORPAY' ||
     paymentMethod === 'RAZORPAY' ||
@@ -362,6 +400,11 @@ export async function updateOrderPayment(req, res) {
   if (markingPaid && !order.paymentVerifiedAt) {
     order.paymentVerifiedAt = new Date();
   }
+  if (markingRefunded) {
+    order.refundStatus = 'REFUNDED';
+    order.refundedAt = new Date();
+    order.refundNotes = order.refundNotes || `Refund completed by ${req.user?.role || 'admin'}`;
+  }
   order.history.push({
     timestamp: Date.now(),
     action: `Payment marked ${String(paymentStatus).toUpperCase()} (${order.paymentMethod})`,
@@ -381,7 +424,7 @@ export async function initiateRazorpayPayment(req, res) {
     const auth = await authorizeOrderActor(req, order, token);
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
 
-    if (order.status === 'rejected') {
+    if (CANCELLED_STATUSES.has(order.status)) {
       return res.status(400).json({ error: 'Cancelled orders cannot be paid.' });
     }
     if (isOrderPaid(order)) {
@@ -495,6 +538,23 @@ export async function verifyRazorpayPayment(req, res) {
     order.razorpayPaymentId = String(rpPaymentId);
     order.transactionRef = String(rpPaymentId);
     order.paymentVerifiedAt = new Date();
+
+    if (CANCELLED_STATUSES.has(order.status)) {
+      order.refundStatus = 'PENDING_REFUND';
+      order.refundRequestedAt = new Date();
+      order.refundNotes = 'Online payment verified after cancellation; marked for refund processing.';
+      order.history.push({
+        timestamp: Date.now(),
+        action: 'Verified online payment arrived after cancellation; marked for refund processing',
+        actor: 'system'
+      });
+      await order.save();
+      return res.status(409).json({
+        error: 'Order was already cancelled. Your verified payment has been marked for refund processing.',
+        order: toClientOrder(order.toObject())
+      });
+    }
+
     order.history.push({
       timestamp: Date.now(),
       action: 'Online payment completed via Razorpay',
@@ -553,6 +613,9 @@ export async function switchOrderToCounter(req, res) {
     const auth = await authorizeOrderActor(req, order, token);
     if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
 
+    if (CANCELLED_STATUSES.has(order.status)) {
+      return res.status(400).json({ error: 'Cancelled orders cannot be modified.' });
+    }
     if (isOrderPaid(order)) {
       return res.status(409).json({ error: 'Order is already paid.' });
     }
@@ -571,35 +634,181 @@ export async function switchOrderToCounter(req, res) {
   }
 }
 
+async function executeOrderCancellation(req, res, orderId, { token, reason } = {}) {
+  try {
+    const existing = await Order.findOne({ orderNumber: orderId });
+    if (!existing) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+
+    const auth = await authorizeOrderActor(req, existing, token);
+    if (!auth.ok) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+
+    if (CANCELLED_STATUSES.has(existing.status)) {
+      return res.status(409).json({ error: 'Order has already been cancelled.' });
+    }
+    if (!CANCELLABLE_STATUSES.includes(existing.status)) {
+      return res.status(400).json({
+        error: 'Orders already being prepared, ready, or served cannot be cancelled.'
+      });
+    }
+
+    const createdMs = new Date(existing.createdAt).getTime();
+    const deadlineMs = createdMs + CANCELLATION_WINDOW_MS;
+    const nowMs = Date.now();
+    if (nowMs >= deadlineMs) {
+      if (!existing.editingLocked) {
+        existing.editingLocked = true;
+        await existing.save();
+      }
+      return res.status(400).json({
+        error: 'Cancellation window expired. Orders can only be cancelled within 2 minutes of placement.'
+      });
+    }
+
+    const cleanReason =
+      typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 200) : undefined;
+    const cutoffCreatedAt = new Date(nowMs - CANCELLATION_WINDOW_MS);
+
+    // Atomic conditional update prevents concurrent/repeated cancellation races
+    const updated = await Order.findOneAndUpdate(
+      {
+        orderNumber: orderId,
+        status: { $in: CANCELLABLE_STATUSES },
+        createdAt: { $gt: cutoffCreatedAt }
+      },
+      {
+        $set: {
+          status: 'CANCELLED',
+          editingLocked: true,
+          cancelledAt: new Date(nowMs),
+          cancelledBy: auth.actor || 'customer',
+          ...(cleanReason ? { cancellationReason: cleanReason } : {})
+        }
+      },
+      { returnDocument: 'after' }
+    );
+
+    if (!updated) {
+      const latest = await Order.findOne({ orderNumber: orderId }).lean();
+      if (latest && CANCELLED_STATUSES.has(latest.status)) {
+        return res.status(409).json({ error: 'Order has already been cancelled.' });
+      }
+      return res.status(400).json({
+        error: 'Cancellation window expired or order is no longer eligible for cancellation.'
+      });
+    }
+
+    // Handle payment & refund based strictly on server-side payment method and status
+    if (isOrderPaid(updated)) {
+      if (updated.paymentMethod === 'RAZORPAY' && updated.razorpayPaymentId && isRazorpayConfigured()) {
+        try {
+          const refundRes = await createRazorpayRefund({
+            paymentId: updated.razorpayPaymentId,
+            amountPaise: Math.round(Number(updated.total) * 100),
+            notes: {
+              orderNumber: updated.orderNumber,
+              reason: cleanReason || 'Cancelled within 2-minute window'
+            }
+          });
+          updated.paymentStatus = 'REFUNDED';
+          updated.refundStatus = 'REFUNDED';
+          updated.refundId = refundRes.refundId;
+          updated.refundedAt = new Date();
+          updated.refundNotes = 'Instant Razorpay refund initiated on 2-minute cancellation.';
+          updated.history.push({
+            timestamp: Date.now(),
+            action: `Order cancelled within 2-minute window; Razorpay refund initiated (${refundRes.refundId})`,
+            actor: auth.actor || 'customer',
+            note: cleanReason
+          });
+        } catch (refundErr) {
+          updated.refundStatus = 'PENDING_REFUND';
+          updated.refundRequestedAt = new Date();
+          updated.refundNotes =
+            refundErr?.message || 'Online payment received; queued for verified refund processing.';
+          updated.history.push({
+            timestamp: Date.now(),
+            action: 'Order cancelled within 2-minute window; paid online transaction marked for refund processing',
+            actor: auth.actor || 'customer',
+            note: cleanReason
+          });
+        }
+      } else {
+        updated.refundStatus = 'PENDING_REFUND';
+        updated.refundRequestedAt = new Date();
+        updated.refundNotes = 'Paid order cancelled within 2-minute window; marked for refund processing.';
+        updated.history.push({
+          timestamp: Date.now(),
+          action: 'Order cancelled within 2-minute window; paid transaction marked for refund processing',
+          actor: auth.actor || 'customer',
+          note: cleanReason
+        });
+      }
+    } else {
+      updated.paymentStatus = 'CANCELLED';
+      updated.refundStatus = 'NONE';
+      updated.history.push({
+        timestamp: Date.now(),
+        action:
+          updated.paymentMethod === 'RAZORPAY'
+            ? 'Order cancelled within 2-minute window; unpaid online checkout cancelled (no charge)'
+            : 'Order cancelled within 2-minute window; no payment required (Pay at Counter)',
+        actor: auth.actor || 'customer',
+        note: cleanReason
+      });
+    }
+
+    await updated.save();
+
+    await Table.updateOne(
+      { tableId: updated.tableNumber, currentOrderId: updated.orderNumber },
+      { $unset: { currentOrderId: '' } }
+    );
+
+    return res.json({
+      ok: true,
+      message: 'Order cancelled successfully.',
+      order: toClientOrder(updated.toObject())
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Unable to cancel order.' });
+  }
+}
+
+export async function cancelOrder(req, res) {
+  const { orderId } = req.params;
+  const { token, reason } = req.body || {};
+  return executeOrderCancellation(req, res, orderId, { token, reason });
+}
+
 export async function modifyGraceOrder(req, res) {
   const { orderId } = req.params;
-  const { items, specialInstructions, cancel, token } = req.body || {};
+  const { items, specialInstructions, cancel, token, reason } = req.body || {};
+  if (cancel) {
+    return executeOrderCancellation(req, res, orderId, { token, reason });
+  }
+
   const order = await Order.findOne({ orderNumber: orderId });
   if (!order) return res.status(404).json({ error: 'Order not found.' });
 
   if (!token || token !== order.publicToken) {
     return res.status(403).json({ error: 'Valid table order token required to modify order.' });
   }
+  if (CANCELLED_STATUSES.has(order.status)) {
+    return res.status(400).json({ error: 'Cancelled orders cannot be modified.' });
+  }
   if (isOrderPaid(order)) {
     return res.status(400).json({
       error: 'Paid orders cannot be modified online. Please contact floor staff for assistance.'
     });
   }
-  if (order.editingLocked || Date.now() > order.editExpiresAt) {
+  if (order.editingLocked || Date.now() >= new Date(order.createdAt).getTime() + CANCELLATION_WINDOW_MS) {
     order.editingLocked = true;
     await order.save();
     return res.status(400).json({ error: '2-minute editing window has ended.' });
-  }
-
-  if (cancel) {
-    order.status = 'rejected';
-    order.history.push({
-      timestamp: Date.now(),
-      action: 'Order cancelled by guest during 2-minute window',
-      actor: 'customer'
-    });
-    await order.save();
-    return res.json({ order: toClientOrder(order.toObject()) });
   }
 
   if (!Array.isArray(items) || items.length === 0) {

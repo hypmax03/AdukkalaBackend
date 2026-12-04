@@ -87,3 +87,53 @@ export function verifyRazorpaySignature({ razorpayOrderId, razorpayPaymentId, ra
   }
   return crypto.timingSafeEqual(expectedBuf, actualBuf);
 }
+
+/**
+ * Initiates a verified full refund for a captured Razorpay payment.
+ */
+export async function createRazorpayRefund({ paymentId, amountPaise, notes = {} }) {
+  const { keyId, keySecret } = getRazorpayCredentials();
+  if (!keyId || !keySecret) {
+    const err = new Error('Razorpay credentials are not configured for automatic refund.');
+    err.status = 503;
+    throw err;
+  }
+  if (!paymentId) {
+    const err = new Error('Missing Razorpay payment reference for refund.');
+    err.status = 400;
+    throw err;
+  }
+
+  const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+  const body = { notes };
+  if (Number.isFinite(Number(amountPaise)) && Number(amountPaise) >= 100) {
+    body.amount = Math.round(Number(amountPaise));
+  }
+
+  const response = await fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(String(paymentId))}/refund`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    }
+  );
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload?.id) {
+    const err = new Error(
+      payload?.error?.description || 'Unable to trigger automatic Razorpay refund.'
+    );
+    err.status = response.status >= 400 && response.status < 500 ? 400 : 502;
+    throw err;
+  }
+
+  return {
+    refundId: payload.id,
+    status: payload.status || 'processed',
+    amount: payload.amount
+  };
+}

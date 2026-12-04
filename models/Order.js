@@ -37,13 +37,13 @@ const orderSchema = new mongoose.Schema(
     total: { type: Number, required: true, min: 0 },
     status: {
       type: String,
-      enum: ['pending', 'accepted', 'preparing', 'ready', 'served', 'rejected'],
+      enum: ['pending', 'accepted', 'preparing', 'ready', 'served', 'rejected', 'CANCELLED'],
       default: 'pending',
       index: true
     },
     paymentStatus: {
       type: String,
-      enum: ['PENDING', 'PAID', 'FAILED', 'REFUNDED', 'unpaid', 'paid', 'pending', 'failed', 'refunded'],
+      enum: ['PENDING', 'PAID', 'FAILED', 'REFUNDED', 'CANCELLED', 'unpaid', 'paid', 'pending', 'failed', 'refunded'],
       default: 'PENDING'
     },
     paymentMethod: {
@@ -55,6 +55,18 @@ const orderSchema = new mongoose.Schema(
     razorpayOrderId: { type: String, index: true, sparse: true },
     razorpayPaymentId: { type: String, unique: true, sparse: true },
     paymentVerifiedAt: { type: Date },
+    cancelledAt: { type: Date },
+    cancelledBy: { type: String, enum: ['customer', 'staff', 'manager', 'admin', 'system'] },
+    cancellationReason: { type: String },
+    refundStatus: {
+      type: String,
+      enum: ['NONE', 'PENDING_REFUND', 'REFUNDED', 'FAILED'],
+      default: 'NONE'
+    },
+    refundId: { type: String },
+    refundNotes: { type: String },
+    refundRequestedAt: { type: Date },
+    refundedAt: { type: Date },
     customerName: { type: String, default: '' },
     specialInstructions: { type: String },
     idempotencyKey: { type: String, unique: true, sparse: true },
