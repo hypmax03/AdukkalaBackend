@@ -16,6 +16,27 @@ const cookieOptions = () => {
   };
 };
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function isValidEmail(email) {
+  return EMAIL_REGEX.test(String(email || '').trim().toLowerCase());
+}
+
+function handleUserWriteError(err, res, fallbackMessage) {
+  if (err?.code === 11000) {
+    const keyField = Object.keys(err.keyPattern || err.keyValue || {})[0];
+    if (keyField === 'username') {
+      return res.status(409).json({ error: 'That username is already taken.' });
+    }
+    return res.status(409).json({ error: 'An account with that email already exists.' });
+  }
+  if (err?.name === 'ValidationError') {
+    const firstMsg = Object.values(err.errors || {})[0]?.message;
+    return res.status(400).json({ error: firstMsg || 'Invalid user details.' });
+  }
+  return res.status(500).json({ error: fallbackMessage, details: err.message });
+}
+
 function sanitizeUsername(raw) {
   return String(raw || '')
     .trim()
@@ -59,7 +80,7 @@ export async function login(req, res) {
     const token = jwt.sign({ sub: String(user._id) }, getJwtSecret(), { expiresIn: '12h' });
     res.cookie(AUTH_COOKIE_NAME, token, cookieOptions());
 
-    return res.json({ user: toSafeUser(user) });
+    return res.json({ user: toSafeUser(user), token });
   } catch (err) {
     return res.status(500).json({ error: 'Authentication failed.', details: err.message });
   }
@@ -75,6 +96,12 @@ export async function registerCustomer(req, res) {
     }
     if (!name || !email || !password || typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string') {
       return res.status(400).json({ error: 'Name, email, and password are required.' });
+    }
+    if (!name.trim()) {
+      return res.status(400).json({ error: 'Name cannot be empty.' });
+    }
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
     }
     if (String(password).length < 6) {
       return res.status(400).json({ error: 'Password must be at least 6 characters.' });
@@ -113,9 +140,9 @@ export async function registerCustomer(req, res) {
     const token = jwt.sign({ sub: String(created._id) }, getJwtSecret(), { expiresIn: '12h' });
     res.cookie(AUTH_COOKIE_NAME, token, cookieOptions());
 
-    return res.status(201).json({ user: toSafeUser(created) });
+    return res.status(201).json({ user: toSafeUser(created), token });
   } catch (err) {
-    return res.status(500).json({ error: 'Registration failed.', details: err.message });
+    return handleUserWriteError(err, res, 'Registration failed.');
   }
 }
 
@@ -156,13 +183,28 @@ export async function listUsers(_req, res) {
 export async function createUser(req, res) {
   try {
     const { name, username, email, password, role } = req.body || {};
-    if (role === 'admin') {
+    const normalizedRole = typeof role === 'string' ? role.trim().toLowerCase() : '';
+    if (normalizedRole === 'admin') {
       return res.status(403).json({
         error: 'Admin accounts cannot be created through user management. Configure initial Admin via environment seeding.'
       });
     }
-    if (!name || !email || !password || !['customer', 'manager', 'staff'].includes(role)) {
+    if (
+      !name ||
+      !email ||
+      !password ||
+      typeof name !== 'string' ||
+      typeof email !== 'string' ||
+      typeof password !== 'string' ||
+      !['customer', 'manager', 'staff'].includes(normalizedRole)
+    ) {
       return res.status(400).json({ error: 'Valid name, email, password, and role (customer, manager, or staff) are required.' });
+    }
+    if (!name.trim()) {
+      return res.status(400).json({ error: 'Name cannot be empty.' });
+    }
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
     }
     if (String(password).length < 6) {
       return res.status(400).json({ error: 'Password must be at least 6 characters.' });
@@ -173,12 +215,17 @@ export async function createUser(req, res) {
       return res.status(409).json({ error: 'An account with that email already exists.' });
     }
 
-    const finalUsername = username && String(username).trim()
-      ? sanitizeUsername(username)
-      : await generateUniqueUsername(name, normalizedEmail);
-
-    if (username && String(username).trim() && (await User.exists({ username: finalUsername }))) {
-      return res.status(409).json({ error: 'That username is already taken.' });
+    let finalUsername;
+    if (username && String(username).trim()) {
+      finalUsername = sanitizeUsername(username);
+      if (finalUsername.length < 2) {
+        return res.status(400).json({ error: 'Username must contain at least 2 valid characters (letters, numbers, ., _, -).' });
+      }
+      if (await User.exists({ username: finalUsername })) {
+        return res.status(409).json({ error: 'That username is already taken.' });
+      }
+    } else {
+      finalUsername = await generateUniqueUsername(name, normalizedEmail);
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -187,13 +234,14 @@ export async function createUser(req, res) {
       username: finalUsername,
       email: normalizedEmail,
       passwordHash,
-      role
+      role: normalizedRole,
+      isActive: true
     });
     return res.status(201).json({
       user: toSafeUser(created)
     });
   } catch (err) {
-    return res.status(500).json({ error: 'Failed to create user.', details: err.message });
+    return handleUserWriteError(err, res, 'Failed to create user.');
   }
 }
 

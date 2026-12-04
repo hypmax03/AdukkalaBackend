@@ -25,9 +25,18 @@ export async function ensureEnvAdminUser() {
     return { created: false, email: existing.email, id: String(existing._id) };
   }
 
+  let adminUsername = 'admin';
+  if (await User.exists({ username: adminUsername })) {
+    let suffix = 1;
+    while (await User.exists({ username: `admin${suffix}` })) {
+      suffix += 1;
+    }
+    adminUsername = `admin${suffix}`;
+  }
+
   const created = await User.create({
     name,
-    username: 'admin',
+    username: adminUsername,
     email,
     passwordHash,
     role: 'admin',

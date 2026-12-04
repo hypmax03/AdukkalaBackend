@@ -8,23 +8,48 @@ import { orderRouter } from './routes/orderRoutes.js';
 import { settingsRouter } from './routes/settingsRoutes.js';
 import { ratingRouter } from './routes/ratingRoutes.js';
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://adukkala-61wsrdf8d-hypmax03s-projects.vercel.app',
+  'https://adukkala.vercel.app',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000'
+];
+
+const VERCEL_PROJECT_ORIGIN_REGEX = /^https:\/\/adukkala-[a-z0-9-]+-hypmax03s-projects\.vercel\.app$/i;
+
+function normalizeOriginValue(raw) {
+  const cleaned = String(raw || '').trim().replace(/\/+$/, '');
+  if (!cleaned) return '';
+  try {
+    return new URL(cleaned).origin;
+  } catch {
+    return cleaned;
+  }
+}
+
 function parseAllowedOrigins() {
-  const configured = [process.env.CLIENT_URL, process.env.CLIENT_ORIGIN]
+  const envOrigins = [
+    process.env.FRONTEND_URL,
+    process.env.CLIENT_URL,
+    process.env.CLIENT_ORIGIN,
+    process.env.CORS_ORIGIN
+  ]
     .filter(Boolean)
     .flatMap((v) => String(v).split(','))
-    .map((o) => o.trim().replace(/\/+$/, ''))
+    .map(normalizeOriginValue)
     .filter(Boolean);
 
-  if (process.env.NODE_ENV !== 'production') {
-    configured.push(
-      'http://localhost:5173',
-      'http://localhost:4173',
-      'http://127.0.0.1:5173',
-      'http://127.0.0.1:4173'
-    );
-  }
+  return Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...envOrigins]));
+}
 
-  return Array.from(new Set(configured));
+function isOriginAllowed(origin, allowedOrigins) {
+  const normalized = normalizeOriginValue(origin);
+  if (!normalized) return false;
+  return allowedOrigins.includes(normalized) || VERCEL_PROJECT_ORIGIN_REGEX.test(normalized);
 }
 
 export function createApp({ isDbReady = () => true } = {}) {
@@ -33,21 +58,47 @@ export function createApp({ isDbReady = () => true } = {}) {
 
   app.set('trust proxy', 1);
 
-  app.use(
-    cors({
-      origin: (origin, cb) => {
-        if (!origin) return cb(null, true);
-        const normalized = origin.trim().replace(/\/+$/, '');
-        if (allowedOrigins.includes(normalized)) {
-          return cb(null, true);
-        }
-        return cb(null, false);
-      },
-      credentials: true
-    })
-  );
+  const corsOptions = {
+    origin: (origin, cb) => {
+      // Allow server-to-server / curl / same-origin requests without an Origin header
+      if (!origin) return cb(null, true);
+      if (isOriginAllowed(origin, allowedOrigins)) {
+        return cb(null, true);
+      }
+      return cb(null, false);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+    optionsSuccessStatus: 204
+  };
+
+  app.use(cors(corsOptions));
+  app.options('/{*splat}', cors(corsOptions));
   app.use(cookieParser());
   app.use(express.json({ limit: '4mb' }));
+
+  // CSRF defense-in-depth for cookie-authenticated state-changing browser requests
+  app.use((req, res, next) => {
+    const method = req.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+      return next();
+    }
+    const origin = req.headers.origin;
+    if (origin && !isOriginAllowed(origin, allowedOrigins)) {
+      return res.status(403).json({ error: 'Cross-origin request blocked.' });
+    }
+    return next();
+  });
+
+  app.get('/', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'ADUKKALA Dine-In API',
+      health: '/api/health',
+      dbConnected: Boolean(isDbReady())
+    });
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -75,7 +126,25 @@ export function createApp({ isDbReady = () => true } = {}) {
   app.use('/api/settings', settingsRouter);
   app.use('/api/ratings', ratingRouter);
 
-  app.use((err, _req, res, _next) => {
+  app.use('/api', (req, res) => {
+    res.status(404).json({
+      error: `API endpoint not found: ${req.method} ${req.originalUrl}`
+    });
+  });
+
+  app.use((req, res) => {
+    res.status(404).json({
+      error: `Route not found: ${req.method} ${req.originalUrl}`
+    });
+  });
+
+  app.use((err, req, res, _next) => {
+    const origin = req.headers.origin;
+    if (origin && isOriginAllowed(origin, allowedOrigins) && !res.getHeader('Access-Control-Allow-Origin')) {
+      res.setHeader('Access-Control-Allow-Origin', normalizeOriginValue(origin));
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    }
     console.error('Unhandled API Error:', err);
     res.status(err.status || 500).json({ error: err.message || 'Internal server error.' });
   });

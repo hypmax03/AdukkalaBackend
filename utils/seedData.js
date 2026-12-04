@@ -124,7 +124,25 @@ export async function seedDatabaseIfEmpty() {
       });
     }
     if (defaultUsers.length > 0) {
-      await User.insertMany(defaultUsers);
+      const seenEmails = new Set();
+      const seenUsernames = new Set();
+      for (const candidate of defaultUsers) {
+        if (seenEmails.has(candidate.email) || seenUsernames.has(candidate.username)) {
+          continue;
+        }
+        seenEmails.add(candidate.email);
+        seenUsernames.add(candidate.username);
+        try {
+          const exists = await User.exists({
+            $or: [{ email: candidate.email }, { username: candidate.username }]
+          });
+          if (!exists) {
+            await User.create(candidate);
+          }
+        } catch (err) {
+          if (err?.code !== 11000) throw err;
+        }
+      }
     }
   }
 
