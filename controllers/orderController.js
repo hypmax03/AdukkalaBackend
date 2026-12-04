@@ -9,6 +9,7 @@ import {
   isRazorpayConfigured,
   verifyRazorpaySignature
 } from '../utils/razorpay.js';
+import { emitOrderRealtimeEvent, emitCatalogEvent } from '../socket/io.js';
 
 const CANCELLATION_WINDOW_MS = 120 * 1000;
 const CANCELLABLE_STATUSES = ['pending', 'accepted'];
@@ -261,7 +262,26 @@ export async function createOrder(req, res) {
     tableDoc.currentOrderId = created.orderNumber;
     await tableDoc.save();
 
-    return res.status(201).json({ order: toClientOrder(created.toObject()) });
+    const clientOrder = toClientOrder(created.toObject());
+    emitOrderRealtimeEvent('order:created', clientOrder, {
+      ownerUserId: created.userId ? String(created.userId) : undefined
+    });
+    emitCatalogEvent(
+      'table:updated',
+      {
+        table: {
+          id: tableDoc.tableId,
+          label: tableDoc.label,
+          section: tableDoc.section,
+          capacity: tableDoc.capacity,
+          isActive: tableDoc.isActive,
+          currentOrderId: tableDoc.currentOrderId || undefined
+        }
+      },
+      { includeStaff: true }
+    );
+
+    return res.status(201).json({ order: clientOrder });
   } catch (err) {
     if (err?.code === 11000 && err?.keyPattern?.idempotencyKey && req.body?.idempotencyKey) {
       const existing = await Order.findOne({ idempotencyKey: String(req.body.idempotencyKey) }).lean();
@@ -353,7 +373,12 @@ export async function updateOrderStatus(req, res) {
     actor: req.user?.role || 'staff'
   });
   await order.save();
-  return res.json({ order: toClientOrder(order.toObject()) });
+  const clientOrder = toClientOrder(order.toObject());
+  emitOrderRealtimeEvent('order:status_changed', clientOrder, {
+    ownerUserId: order.userId ? String(order.userId) : undefined,
+    status: clientOrder.status
+  });
+  return res.json({ order: clientOrder });
 }
 
 export async function updateOrderPayment(req, res) {
@@ -411,7 +436,11 @@ export async function updateOrderPayment(req, res) {
     actor: req.user?.role || 'staff'
   });
   await order.save();
-  return res.json({ order: toClientOrder(order.toObject()) });
+  const clientOrder = toClientOrder(order.toObject());
+  emitOrderRealtimeEvent('order:payment_updated', clientOrder, {
+    ownerUserId: order.userId ? String(order.userId) : undefined
+  });
+  return res.json({ order: clientOrder });
 }
 
 export async function initiateRazorpayPayment(req, res) {
@@ -449,12 +478,17 @@ export async function initiateRazorpayPayment(req, res) {
     order.razorpayOrderId = rpOrder.razorpayOrderId;
     await order.save();
 
+    const clientOrder = toClientOrder(order.toObject());
+    emitOrderRealtimeEvent('order:payment_updated', clientOrder, {
+      ownerUserId: order.userId ? String(order.userId) : undefined
+    });
+
     return res.json({
       keyId: rpOrder.keyId,
       razorpayOrderId: rpOrder.razorpayOrderId,
       amount: rpOrder.amount,
       currency: rpOrder.currency,
-      order: toClientOrder(order.toObject())
+      order: clientOrder
     });
   } catch (err) {
     return res.status(err.status || 500).json({
@@ -527,9 +561,13 @@ export async function verifyRazorpayPayment(req, res) {
         actor: 'system'
       });
       await order.save();
+      const failedOrder = toClientOrder(order.toObject());
+      emitOrderRealtimeEvent('order:payment_updated', failedOrder, {
+        ownerUserId: order.userId ? String(order.userId) : undefined
+      });
       return res.status(400).json({
         error: "Payment wasn't completed. Signature verification failed.",
-        order: toClientOrder(order.toObject())
+        order: failedOrder
       });
     }
 
@@ -549,9 +587,13 @@ export async function verifyRazorpayPayment(req, res) {
         actor: 'system'
       });
       await order.save();
+      const refundPendingOrder = toClientOrder(order.toObject());
+      emitOrderRealtimeEvent('order:payment_updated', refundPendingOrder, {
+        ownerUserId: order.userId ? String(order.userId) : undefined
+      });
       return res.status(409).json({
         error: 'Order was already cancelled. Your verified payment has been marked for refund processing.',
-        order: toClientOrder(order.toObject())
+        order: refundPendingOrder
       });
     }
 
@@ -562,10 +604,15 @@ export async function verifyRazorpayPayment(req, res) {
     });
     await order.save();
 
+    const verifiedOrder = toClientOrder(order.toObject());
+    emitOrderRealtimeEvent('order:payment_updated', verifiedOrder, {
+      ownerUserId: order.userId ? String(order.userId) : undefined
+    });
+
     return res.json({
       ok: true,
       verified: true,
-      order: toClientOrder(order.toObject())
+      order: verifiedOrder
     });
   } catch (err) {
     if (err?.code === 11000) {
@@ -597,7 +644,11 @@ export async function recordRazorpayFailure(req, res) {
       note: typeof reason === 'string' && reason !== 'cancelled' ? reason.slice(0, 140) : undefined
     });
     await order.save();
-    return res.json({ ok: true, order: toClientOrder(order.toObject()) });
+    const clientOrder = toClientOrder(order.toObject());
+    emitOrderRealtimeEvent('order:payment_updated', clientOrder, {
+      ownerUserId: order.userId ? String(order.userId) : undefined
+    });
+    return res.json({ ok: true, order: clientOrder });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Unable to record payment status.' });
   }
@@ -628,7 +679,11 @@ export async function switchOrderToCounter(req, res) {
       actor: 'customer'
     });
     await order.save();
-    return res.json({ ok: true, order: toClientOrder(order.toObject()) });
+    const clientOrder = toClientOrder(order.toObject());
+    emitOrderRealtimeEvent('order:payment_updated', clientOrder, {
+      ownerUserId: order.userId ? String(order.userId) : undefined
+    });
+    return res.json({ ok: true, order: clientOrder });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Unable to update payment method.' });
   }
@@ -768,10 +823,15 @@ async function executeOrderCancellation(req, res, orderId, { token, reason } = {
       { $unset: { currentOrderId: '' } }
     );
 
+    const clientOrder = toClientOrder(updated.toObject());
+    emitOrderRealtimeEvent('order:cancelled', clientOrder, {
+      ownerUserId: updated.userId ? String(updated.userId) : undefined
+    });
+
     return res.json({
       ok: true,
       message: 'Order cancelled successfully.',
-      order: toClientOrder(updated.toObject())
+      order: clientOrder
     });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Unable to cancel order.' });
@@ -853,5 +913,9 @@ export async function modifyGraceOrder(req, res) {
   }
 
   await order.save();
-  return res.json({ order: toClientOrder(order.toObject()) });
+  const clientOrder = toClientOrder(order.toObject());
+  emitOrderRealtimeEvent('order:updated', clientOrder, {
+    ownerUserId: order.userId ? String(order.userId) : undefined
+  });
+  return res.json({ order: clientOrder });
 }

@@ -1,5 +1,6 @@
 import { Table } from '../models/Table.js';
 import { Order } from '../models/Order.js';
+import { emitCatalogEvent } from '../socket/io.js';
 
 const toClientTable = (t) => ({
   id: t.tableId,
@@ -53,5 +54,7 @@ export async function toggleTableStatus(req, res) {
   if (!table) return res.status(404).json({ error: 'Table not found.' });
   table.isActive = !table.isActive;
   await table.save();
-  return res.json({ table: toClientTable(table.toObject()) });
+  const clientTable = toClientTable(table.toObject());
+  emitCatalogEvent('table:updated', { table: clientTable }, { includeStaff: true });
+  return res.json({ table: clientTable });
 }

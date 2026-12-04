@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { FoodRating } from '../models/FoodRating.js';
 import { MenuItem } from '../models/MenuItem.js';
+import { emitRatingUpdatedEvent, emitReviewAdminEvent } from '../socket/io.js';
 
 const SESSION_COOKIE_NAME = 'adukkala_guest_session';
 
@@ -121,6 +122,29 @@ export async function submitFoodRating(req, res) {
     ).lean();
 
     const summary = await getSummaryForItem(foodItemId);
+    const summaryPayload = {
+      foodItemId,
+      averageRating: summary.averageRating,
+      ratingCount: summary.ratingCount
+    };
+
+    emitRatingUpdatedEvent(summaryPayload);
+    emitReviewAdminEvent('review:submitted', {
+      updatedExisting: Boolean(existing),
+      summary: summaryPayload,
+      review: {
+        id: String(saved._id),
+        foodItemId: saved.foodItemId,
+        foodName: dish.name || 'Unknown Dish',
+        malayalamName: dish.malayalamName || '',
+        category: dish.category || '',
+        foodImage: dish.image || '',
+        rating: saved.rating,
+        review: saved.review || '',
+        tableNumber: saved.tableNumber || '01',
+        createdAt: saved.createdAt
+      }
+    });
 
     return res.status(existing ? 200 : 201).json({
       updatedExisting: Boolean(existing),
@@ -132,11 +156,7 @@ export async function submitFoodRating(req, res) {
         tableNumber: saved.tableNumber,
         createdAt: saved.createdAt
       },
-      summary: {
-        foodItemId,
-        averageRating: summary.averageRating,
-        ratingCount: summary.ratingCount
-      }
+      summary: summaryPayload
     });
   } catch (err) {
     return res.status(500).json({ error: 'Failed to save rating.', details: err.message });
@@ -240,14 +260,22 @@ export async function deleteRating(req, res) {
       return res.status(404).json({ error: 'Review not found.' });
     }
     const summary = await getSummaryForItem(deleted.foodItemId);
+    const summaryPayload = {
+      foodItemId: deleted.foodItemId,
+      averageRating: summary.averageRating,
+      ratingCount: summary.ratingCount
+    };
+
+    emitRatingUpdatedEvent(summaryPayload);
+    emitReviewAdminEvent('review:deleted', {
+      deletedId: String(deleted._id),
+      summary: summaryPayload
+    });
+
     return res.json({
       ok: true,
       deletedId: String(deleted._id),
-      summary: {
-        foodItemId: deleted.foodItemId,
-        averageRating: summary.averageRating,
-        ratingCount: summary.ratingCount
-      }
+      summary: summaryPayload
     });
   } catch (err) {
     return res.status(500).json({ error: 'Failed to delete review.', details: err.message });

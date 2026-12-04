@@ -7,6 +7,7 @@ import {
   syncMissingCategories,
   migrateMenuClassifications
 } from '../utils/seedData.js';
+import { emitCatalogEvent } from '../socket/io.js';
 
 const VALID_CLASSIFICATIONS = ['Veg', 'Non-Veg'];
 
@@ -116,7 +117,9 @@ export async function createMenuItem(req, res) {
       image: body.image || '/images/menu/kozhikode-chicken-biryani.webp',
       tags: body.tags || []
     });
-    return res.status(201).json({ item: toClientMenuItem(created.toObject()) });
+    const clientItem = toClientMenuItem(created.toObject());
+    emitCatalogEvent('menu:updated', { action: 'item_created', item: clientItem });
+    return res.status(201).json({ item: clientItem });
   } catch (err) {
     return res.status(500).json({ error: 'Failed to create dish.', details: err.message });
   }
@@ -147,7 +150,9 @@ export async function updateMenuItem(req, res) {
   ).lean();
   if (!updated) return res.status(404).json({ error: 'Dish not found.' });
   const summary = await getSummaryForItem(updated.itemId);
-  return res.json({ item: toClientMenuItem(updated, summary) });
+  const clientItem = toClientMenuItem(updated, summary);
+  emitCatalogEvent('menu:updated', { action: 'item_updated', item: clientItem });
+  return res.json({ item: clientItem });
 }
 
 export async function toggleAvailability(req, res) {
@@ -157,7 +162,9 @@ export async function toggleAvailability(req, res) {
   item.isAvailable = !item.isAvailable;
   await item.save();
   const summary = await getSummaryForItem(item.itemId);
-  return res.json({ item: toClientMenuItem(item.toObject(), summary) });
+  const clientItem = toClientMenuItem(item.toObject(), summary);
+  emitCatalogEvent('menu:updated', { action: 'item_updated', item: clientItem });
+  return res.json({ item: clientItem });
 }
 
 export async function toggleBestseller(req, res) {
@@ -167,7 +174,9 @@ export async function toggleBestseller(req, res) {
   item.isBestseller = !item.isBestseller;
   await item.save();
   const summary = await getSummaryForItem(item.itemId);
-  return res.json({ item: toClientMenuItem(item.toObject(), summary) });
+  const clientItem = toClientMenuItem(item.toObject(), summary);
+  emitCatalogEvent('menu:updated', { action: 'item_updated', item: clientItem });
+  return res.json({ item: clientItem });
 }
 
 export async function deleteMenuItem(req, res) {
@@ -175,6 +184,7 @@ export async function deleteMenuItem(req, res) {
   const deleted = await MenuItem.findOneAndDelete({ itemId: id });
   if (!deleted) return res.status(404).json({ error: 'Dish not found.' });
   await FoodRating.deleteMany({ foodItemId: id });
+  emitCatalogEvent('menu:updated', { action: 'item_deleted', itemId: id });
   return res.json({ ok: true });
 }
 
@@ -203,7 +213,9 @@ export async function createCategory(req, res) {
     description: description || `Authentic ${trimmed} dishes from ADUKKALA.`,
     bannerImage: bannerImage || '/images/menu/kerala-sadya-banana-leaf.webp'
   });
-  return res.status(201).json({ category: toClientCategory(created.toObject()) });
+  const clientCategory = toClientCategory(created.toObject());
+  emitCatalogEvent('menu:updated', { action: 'category_created', category: clientCategory });
+  return res.status(201).json({ category: clientCategory });
 }
 
 export async function deleteCategory(req, res) {
@@ -215,5 +227,6 @@ export async function deleteCategory(req, res) {
     return res.status(400).json({ error: `Cannot delete "${cat.name}" while ${inUse} dishes use it.` });
   }
   await Category.deleteOne({ _id: cat._id });
+  emitCatalogEvent('menu:updated', { action: 'category_deleted', categoryId: id });
   return res.json({ ok: true });
 }

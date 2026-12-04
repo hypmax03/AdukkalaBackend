@@ -1,4 +1,5 @@
 import { Settings } from '../models/Settings.js';
+import { emitCatalogEvent } from '../socket/io.js';
 
 export async function getSettings(_req, res) {
   let doc = await Settings.findOne({ key: 'site_config' }).lean();
@@ -11,6 +12,7 @@ export async function getSettings(_req, res) {
   void key;
   void createdAt;
   void updatedAt;
+  emitCatalogEvent('settings:updated', { websiteConfig: config });
   return res.json({ websiteConfig: config });
 }
 
@@ -29,5 +31,6 @@ export async function updateSettings(req, res) {
   void key;
   void createdAt;
   void updatedAt;
+  emitCatalogEvent('settings:updated', { websiteConfig: config });
   return res.json({ websiteConfig: config });
 }

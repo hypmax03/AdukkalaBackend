@@ -21,7 +21,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
 
 const VERCEL_PROJECT_ORIGIN_REGEX = /^https:\/\/adukkala-[a-z0-9-]+-hypmax03s-projects\.vercel\.app$/i;
 
-function normalizeOriginValue(raw) {
+export function normalizeOriginValue(raw) {
   const cleaned = String(raw || '').trim().replace(/\/+$/, '');
   if (!cleaned) return '';
   try {
@@ -31,7 +31,7 @@ function normalizeOriginValue(raw) {
   }
 }
 
-function parseAllowedOrigins() {
+export function parseAllowedOrigins() {
   const envOrigins = [
     process.env.FRONTEND_URL,
     process.env.CLIENT_URL,
@@ -46,7 +46,7 @@ function parseAllowedOrigins() {
   return Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...envOrigins]));
 }
 
-function isOriginAllowed(origin, allowedOrigins) {
+export function isOriginAllowed(origin, allowedOrigins = parseAllowedOrigins()) {
   const normalized = normalizeOriginValue(origin);
   if (!normalized) return false;
   return allowedOrigins.includes(normalized) || VERCEL_PROJECT_ORIGIN_REGEX.test(normalized);
