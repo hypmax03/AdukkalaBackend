@@ -27,7 +27,7 @@ function parseAllowedOrigins() {
   return Array.from(new Set(configured));
 }
 
-export function createApp() {
+export function createApp({ isDbReady = () => true } = {}) {
   const app = express();
   const allowedOrigins = parseAllowedOrigins();
 
@@ -50,7 +50,20 @@ export function createApp() {
   app.use(express.json({ limit: '4mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'ADUKKALA Dine-In API' });
+    res.json({
+      ok: true,
+      service: 'ADUKKALA Dine-In API',
+      dbConnected: Boolean(isDbReady())
+    });
+  });
+
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/health' || isDbReady()) {
+      return next();
+    }
+    return res.status(503).json({
+      error: 'Database is connecting or unavailable. Please check MONGODB_URI and Atlas access.'
+    });
   });
 
   app.use('/api/auth', authRouter);

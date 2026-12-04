@@ -8,15 +8,23 @@ import {
   getOrderById,
   updateOrderStatus,
   updateOrderPayment,
+  initiateRazorpayPayment,
+  verifyRazorpayPayment,
+  recordRazorpayFailure,
+  switchOrderToCounter,
   modifyGraceOrder
 } from '../controllers/orderController.js';
 
 export const orderRouter = express.Router();
 
-// Public customer dine-in routes
+// Public customer dine-in routes (guest token or auth validated in controller)
 orderRouter.post('/', createOrder);
 orderRouter.get('/table/:tableNumber', getOrdersForTable);
 orderRouter.patch('/:orderId/grace', modifyGraceOrder);
+orderRouter.post('/:orderId/payment/razorpay', initiateRazorpayPayment);
+orderRouter.post('/:orderId/payment/verify', verifyRazorpayPayment);
+orderRouter.post('/:orderId/payment/failure', recordRazorpayFailure);
+orderRouter.post('/:orderId/payment/counter', switchOrderToCounter);
 
 // Authenticated user's own order history (customer or any logged-in user)
 orderRouter.get('/my', requireAuth, getMyOrders);

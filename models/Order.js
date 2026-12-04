@@ -43,15 +43,18 @@ const orderSchema = new mongoose.Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ['unpaid', 'paid', 'pending', 'failed', 'refunded'],
-      default: 'unpaid'
+      enum: ['PENDING', 'PAID', 'FAILED', 'REFUNDED', 'unpaid', 'paid', 'pending', 'failed', 'refunded'],
+      default: 'PENDING'
     },
     paymentMethod: {
       type: String,
-      enum: ['counter', 'upi', 'card', 'cash'],
-      default: 'counter'
+      enum: ['PAY_AT_COUNTER', 'RAZORPAY', 'counter', 'upi', 'card', 'cash'],
+      default: 'PAY_AT_COUNTER'
     },
     transactionRef: { type: String },
+    razorpayOrderId: { type: String, index: true, sparse: true },
+    razorpayPaymentId: { type: String, unique: true, sparse: true },
+    paymentVerifiedAt: { type: Date },
     customerName: { type: String, default: '' },
     specialInstructions: { type: String },
     idempotencyKey: { type: String, unique: true, sparse: true },

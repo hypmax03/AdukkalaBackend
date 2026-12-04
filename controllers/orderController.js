@@ -3,6 +3,11 @@ import { Order } from '../models/Order.js';
 import { Table } from '../models/Table.js';
 import { MenuItem } from '../models/MenuItem.js';
 import { resolveAuthenticatedUser } from '../middleware/auth.js';
+import {
+  createRazorpayOrder,
+  isRazorpayConfigured,
+  verifyRazorpaySignature
+} from '../utils/razorpay.js';
 
 const toClientOrder = (o) => ({
   id: o.orderNumber,
@@ -17,6 +22,9 @@ const toClientOrder = (o) => ({
   paymentStatus: o.paymentStatus,
   paymentMethod: o.paymentMethod,
   transactionRef: o.transactionRef,
+  razorpayOrderId: o.razorpayOrderId,
+  razorpayPaymentId: o.razorpayPaymentId,
+  paymentVerifiedAt: o.paymentVerifiedAt ? new Date(o.paymentVerifiedAt).getTime() : undefined,
   customerName: o.customerName || `Table ${o.tableNumber}`,
   specialInstructions: o.specialInstructions,
   createdAt: new Date(o.createdAt).getTime(),
@@ -25,9 +33,55 @@ const toClientOrder = (o) => ({
   history: o.history || []
 });
 
+const PAID_STATUSES = new Set(['PAID', 'paid']);
+const isOrderPaid = (order) => PAID_STATUSES.has(order?.paymentStatus);
+
+async function authorizeOrderActor(req, order, bodyToken) {
+  const token = String(bodyToken || req.query?.token || '').trim();
+  if (token && order.publicToken && token === order.publicToken) {
+    return { ok: true, actor: 'customer' };
+  }
+  const authUser = await resolveAuthenticatedUser(req).catch(() => null);
+  if (!authUser) {
+    return { ok: false, status: 401, error: 'Authentication or valid order token required.' };
+  }
+  const isStaff = ['admin', 'manager', 'staff'].includes(authUser.role);
+  const isOwner = order.userId && String(order.userId) === String(authUser.id);
+  if (!isStaff && !isOwner) {
+    return { ok: false, status: 403, error: 'Forbidden.' };
+  }
+  return { ok: true, actor: isStaff ? authUser.role : 'customer', user: authUser };
+}
+
+function normalizeCheckoutPaymentMethod(rawMethod) {
+  if (!rawMethod || rawMethod === 'PAY_AT_COUNTER' || rawMethod === 'counter') {
+    return 'PAY_AT_COUNTER';
+  }
+  if (rawMethod === 'RAZORPAY' || rawMethod === 'online') {
+    return 'RAZORPAY';
+  }
+  return null;
+}
+
 export async function createOrder(req, res) {
   try {
-    const { tableNumber, items, specialInstructions, idempotencyKey } = req.body || {};
+    const {
+      tableNumber,
+      items,
+      paymentMethod: rawPaymentMethod,
+      specialInstructions,
+      idempotencyKey
+    } = req.body || {};
+
+    const normalizedMethod = normalizeCheckoutPaymentMethod(rawPaymentMethod);
+    if (!normalizedMethod) {
+      return res.status(400).json({ error: 'Invalid payment method selected.' });
+    }
+    if (normalizedMethod === 'RAZORPAY' && !isRazorpayConfigured()) {
+      return res.status(503).json({
+        error: 'Online payment is currently unavailable. Please pay at the counter.'
+      });
+    }
 
     const normalizedTable = String(tableNumber || '').trim();
     if (!normalizedTable) {
@@ -127,22 +181,26 @@ export async function createOrder(req, res) {
         .filter(Boolean)
         .join(' · ') || undefined;
 
-    // 4-second server-side duplicate tap guard for identical table + items + instructions
-    const fourSecAgo = new Date(Date.now() - 4000);
-    const recentOrder = await Order.findOne({
-      tableNumber: normalizedTable,
-      subtotal,
-      createdAt: { $gte: fourSecAgo }
-    }).lean();
-    if (
-      recentOrder &&
-      JSON.stringify(recentOrder.items.map((i) => `${i.menuItemId}:${i.quantity}`).sort()) ===
-        JSON.stringify(resolvedItems.map((i) => `${i.menuItemId}:${i.quantity}`).sort())
-    ) {
-      return res.status(200).json({
-        order: toClientOrder(recentOrder),
-        deduplicated: true
-      });
+    // 4-second server-side duplicate tap guard for identical unpaid/active requests without a fresh idempotencyKey
+    if (!idempotencyKey) {
+      const fourSecAgo = new Date(Date.now() - 4000);
+      const recentOrder = await Order.findOne({
+        tableNumber: normalizedTable,
+        subtotal,
+        createdAt: { $gte: fourSecAgo }
+      }).lean();
+      if (
+        recentOrder &&
+        !isOrderPaid(recentOrder) &&
+        recentOrder.status !== 'rejected' &&
+        JSON.stringify(recentOrder.items.map((i) => `${i.menuItemId}:${i.quantity}`).sort()) ===
+          JSON.stringify(resolvedItems.map((i) => `${i.menuItemId}:${i.quantity}`).sort())
+      ) {
+        return res.status(200).json({
+          order: toClientOrder(recentOrder),
+          deduplicated: true
+        });
+      }
     }
 
     const orderCount = await Order.countDocuments();
@@ -165,8 +223,8 @@ export async function createOrder(req, res) {
       tax,
       total,
       status: 'pending',
-      paymentStatus: 'unpaid',
-      paymentMethod: 'counter',
+      paymentStatus: 'PENDING',
+      paymentMethod: normalizedMethod,
       customerName: authUser?.name || `Table ${normalizedTable}`,
       specialInstructions: combinedInstructions,
       idempotencyKey: idempotencyKey ? String(idempotencyKey) : undefined,
@@ -175,7 +233,10 @@ export async function createOrder(req, res) {
       history: [
         {
           timestamp: now,
-          action: `Table ${normalizedTable} dine-in order placed`,
+          action:
+            normalizedMethod === 'RAZORPAY'
+              ? `Table ${normalizedTable} order created (awaiting online payment)`
+              : `Table ${normalizedTable} dine-in order placed (Pay at Counter)`,
           actor: 'customer'
         }
       ]
@@ -264,25 +325,250 @@ export async function updateOrderStatus(req, res) {
 export async function updateOrderPayment(req, res) {
   const { orderId } = req.params;
   const { paymentStatus, paymentMethod, transactionRef } = req.body || {};
-  if (!['paid', 'unpaid', 'pending', 'failed', 'refunded'].includes(paymentStatus)) {
+  const validStatuses = ['PENDING', 'PAID', 'FAILED', 'REFUNDED', 'paid', 'unpaid', 'pending', 'failed', 'refunded'];
+  const validMethods = ['PAY_AT_COUNTER', 'RAZORPAY', 'counter', 'upi', 'card', 'cash'];
+  if (!validStatuses.includes(paymentStatus)) {
     return res.status(400).json({ error: 'Invalid payment status.' });
+  }
+  if (paymentMethod && !validMethods.includes(paymentMethod)) {
+    return res.status(400).json({ error: 'Invalid payment method.' });
   }
   const order = await Order.findOne({ orderNumber: orderId });
   if (!order) return res.status(404).json({ error: 'Order not found.' });
 
+  const markingPaid = PAID_STATUSES.has(paymentStatus);
+  const targetsOnlineMethod =
+    order.paymentMethod === 'RAZORPAY' ||
+    paymentMethod === 'RAZORPAY' ||
+    ['upi', 'card'].includes(String(paymentMethod || ''));
+
+  if (markingPaid && order.paymentMethod === 'RAZORPAY') {
+    return res.status(403).json({
+      error: 'Online Razorpay payments require verified payment gateway signature.'
+    });
+  }
+  if (markingPaid && targetsOnlineMethod && req.user?.role === 'staff') {
+    return res.status(403).json({
+      error: 'Staff cannot mark online payments as paid manually.'
+    });
+  }
+
   order.paymentStatus = paymentStatus;
   if (paymentMethod) order.paymentMethod = paymentMethod;
   if (transactionRef) order.transactionRef = transactionRef;
-  else if (paymentStatus === 'paid' && !order.transactionRef) {
-    order.transactionRef = `TXN_${Math.floor(100000 + Math.random() * 900000)}`;
+  else if (markingPaid && !order.transactionRef) {
+    order.transactionRef = `CTR_${Math.floor(100000 + Math.random() * 900000)}`;
+  }
+  if (markingPaid && !order.paymentVerifiedAt) {
+    order.paymentVerifiedAt = new Date();
   }
   order.history.push({
     timestamp: Date.now(),
-    action: `Payment marked ${paymentStatus.toUpperCase()} (${order.paymentMethod})`,
+    action: `Payment marked ${String(paymentStatus).toUpperCase()} (${order.paymentMethod})`,
     actor: req.user?.role || 'staff'
   });
   await order.save();
   return res.json({ order: toClientOrder(order.toObject()) });
+}
+
+export async function initiateRazorpayPayment(req, res) {
+  try {
+    const { orderId } = req.params;
+    const { token } = req.body || {};
+    const order = await Order.findOne({ orderNumber: orderId });
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+    const auth = await authorizeOrderActor(req, order, token);
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+
+    if (order.status === 'rejected') {
+      return res.status(400).json({ error: 'Cancelled orders cannot be paid.' });
+    }
+    if (isOrderPaid(order)) {
+      return res.status(409).json({
+        error: 'This order is already paid.',
+        order: toClientOrder(order.toObject())
+      });
+    }
+
+    const amountPaise = Math.round(Number(order.total) * 100);
+    const rpOrder = await createRazorpayOrder({
+      amountPaise,
+      receipt: order.orderNumber,
+      notes: {
+        orderNumber: order.orderNumber,
+        tableNumber: order.tableNumber
+      }
+    });
+
+    order.paymentMethod = 'RAZORPAY';
+    order.paymentStatus = 'PENDING';
+    order.razorpayOrderId = rpOrder.razorpayOrderId;
+    await order.save();
+
+    return res.json({
+      keyId: rpOrder.keyId,
+      razorpayOrderId: rpOrder.razorpayOrderId,
+      amount: rpOrder.amount,
+      currency: rpOrder.currency,
+      order: toClientOrder(order.toObject())
+    });
+  } catch (err) {
+    return res.status(err.status || 500).json({
+      error: err.message || 'Unable to start online payment.'
+    });
+  }
+}
+
+export async function verifyRazorpayPayment(req, res) {
+  try {
+    const { orderId } = req.params;
+    const {
+      token,
+      razorpay_order_id: rpOrderId,
+      razorpay_payment_id: rpPaymentId,
+      razorpay_signature: rpSignature
+    } = req.body || {};
+
+    const order = await Order.findOne({ orderNumber: orderId });
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+    const auth = await authorizeOrderActor(req, order, token);
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+
+    if (!rpOrderId || !rpPaymentId || !rpSignature) {
+      return res.status(400).json({ error: 'Missing payment verification details.' });
+    }
+
+    // Idempotent return if this exact Razorpay payment was already verified for this order
+    if (isOrderPaid(order) && order.razorpayPaymentId === String(rpPaymentId)) {
+      return res.json({
+        ok: true,
+        verified: true,
+        deduplicated: true,
+        order: toClientOrder(order.toObject())
+      });
+    }
+
+    if (isOrderPaid(order)) {
+      return res.status(409).json({
+        error: 'Order payment is already completed.',
+        order: toClientOrder(order.toObject())
+      });
+    }
+
+    // Prevent payment replay against a different order
+    const existingPaymentOrder = await Order.findOne({
+      razorpayPaymentId: String(rpPaymentId),
+      orderNumber: { $ne: order.orderNumber }
+    }).lean();
+    if (existingPaymentOrder) {
+      return res.status(409).json({ error: 'Duplicate payment verification rejected.' });
+    }
+
+    if (!order.razorpayOrderId || order.razorpayOrderId !== String(rpOrderId)) {
+      return res.status(400).json({ error: 'Payment order mismatch.' });
+    }
+
+    const validSignature = verifyRazorpaySignature({
+      razorpayOrderId: String(rpOrderId),
+      razorpayPaymentId: String(rpPaymentId),
+      razorpaySignature: String(rpSignature)
+    });
+
+    if (!validSignature) {
+      order.paymentStatus = 'FAILED';
+      order.history.push({
+        timestamp: Date.now(),
+        action: 'Online payment verification failed',
+        actor: 'system'
+      });
+      await order.save();
+      return res.status(400).json({
+        error: "Payment wasn't completed. Signature verification failed.",
+        order: toClientOrder(order.toObject())
+      });
+    }
+
+    order.paymentMethod = 'RAZORPAY';
+    order.paymentStatus = 'PAID';
+    order.razorpayPaymentId = String(rpPaymentId);
+    order.transactionRef = String(rpPaymentId);
+    order.paymentVerifiedAt = new Date();
+    order.history.push({
+      timestamp: Date.now(),
+      action: 'Online payment completed via Razorpay',
+      actor: 'customer'
+    });
+    await order.save();
+
+    return res.json({
+      ok: true,
+      verified: true,
+      order: toClientOrder(order.toObject())
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ error: 'Duplicate payment reference rejected.' });
+    }
+    return res.status(500).json({ error: err.message || 'Unable to verify payment.' });
+  }
+}
+
+export async function recordRazorpayFailure(req, res) {
+  try {
+    const { orderId } = req.params;
+    const { token, reason } = req.body || {};
+    const order = await Order.findOne({ orderNumber: orderId });
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+    const auth = await authorizeOrderActor(req, order, token);
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+
+    if (isOrderPaid(order)) {
+      return res.json({ ok: true, order: toClientOrder(order.toObject()) });
+    }
+
+    order.paymentStatus = 'FAILED';
+    order.history.push({
+      timestamp: Date.now(),
+      action: reason === 'cancelled' ? 'Online payment cancelled by customer' : 'Online payment failed',
+      actor: 'customer',
+      note: typeof reason === 'string' && reason !== 'cancelled' ? reason.slice(0, 140) : undefined
+    });
+    await order.save();
+    return res.json({ ok: true, order: toClientOrder(order.toObject()) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Unable to record payment status.' });
+  }
+}
+
+export async function switchOrderToCounter(req, res) {
+  try {
+    const { orderId } = req.params;
+    const { token } = req.body || {};
+    const order = await Order.findOne({ orderNumber: orderId });
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+    const auth = await authorizeOrderActor(req, order, token);
+    if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+
+    if (isOrderPaid(order)) {
+      return res.status(409).json({ error: 'Order is already paid.' });
+    }
+
+    order.paymentMethod = 'PAY_AT_COUNTER';
+    order.paymentStatus = 'PENDING';
+    order.history.push({
+      timestamp: Date.now(),
+      action: 'Payment method updated to Pay at Counter',
+      actor: 'customer'
+    });
+    await order.save();
+    return res.json({ ok: true, order: toClientOrder(order.toObject()) });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Unable to update payment method.' });
+  }
 }
 
 export async function modifyGraceOrder(req, res) {
@@ -293,6 +579,11 @@ export async function modifyGraceOrder(req, res) {
 
   if (!token || token !== order.publicToken) {
     return res.status(403).json({ error: 'Valid table order token required to modify order.' });
+  }
+  if (isOrderPaid(order)) {
+    return res.status(400).json({
+      error: 'Paid orders cannot be modified online. Please contact floor staff for assistance.'
+    });
   }
   if (order.editingLocked || Date.now() > order.editExpiresAt) {
     order.editingLocked = true;
