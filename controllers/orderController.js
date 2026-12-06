@@ -103,6 +103,14 @@ function normalizeCheckoutPaymentMethod(rawMethod) {
 
 export async function createOrder(req, res) {
   try {
+    const authUser = await resolveAuthenticatedUser(req).catch(() => null);
+    if (authUser && ['admin', 'manager', 'staff'].includes(authUser.role)) {
+      return res.status(403).json({
+        error:
+          'Operational accounts (Staff, Manager, Admin) cannot place customer food orders. Please use Staff Station.'
+      });
+    }
+
     const {
       tableNumber,
       items,
@@ -256,7 +264,6 @@ export async function createOrder(req, res) {
       orderNumber = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
     }
 
-    const authUser = await resolveAuthenticatedUser(req).catch(() => null);
     const resolvedCustomerName =
       (typeof rawCustomerName === 'string' && rawCustomerName.trim().slice(0, 80)) ||
       authUser?.name ||
