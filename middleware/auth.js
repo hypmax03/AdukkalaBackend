@@ -22,6 +22,7 @@ export function toSafeUser(user) {
     name: user.name,
     username: user.username || fallbackUsername,
     email,
+    phone: user.phone || '',
     role: user.role,
     isActive: Boolean(user.isActive),
     createdAt: user.createdAt

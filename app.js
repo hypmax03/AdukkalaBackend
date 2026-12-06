@@ -7,6 +7,7 @@ import { tableRouter } from './routes/tableRoutes.js';
 import { orderRouter } from './routes/orderRoutes.js';
 import { settingsRouter } from './routes/settingsRoutes.js';
 import { ratingRouter } from './routes/ratingRoutes.js';
+import { staffCallRouter } from './routes/staffCallRoutes.js';
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://adukkala-61wsrdf8d-hypmax03s-projects.vercel.app',
@@ -125,6 +126,7 @@ export function createApp({ isDbReady = () => true } = {}) {
   app.use('/api/orders', orderRouter);
   app.use('/api/settings', settingsRouter);
   app.use('/api/ratings', ratingRouter);
+  app.use('/api/staff-calls', staffCallRouter);
 
   app.use('/api', (req, res) => {
     res.status(404).json({

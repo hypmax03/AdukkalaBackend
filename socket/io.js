@@ -190,22 +190,75 @@ export function clearIOForTest() {
 export function emitOrderRealtimeEvent(eventName, order, { ownerUserId, ...meta } = {}) {
   if (!ioInstance || !order?.id) return;
 
-  const targetRooms = ['role:staff', 'role:manager', 'role:admin', `order:${order.id}`];
+  const eventId = crypto.randomUUID();
+  const emittedAt = Date.now();
+
+  // Authorized staff/manager/admin rooms receive full order details including customerPhone
+  ioInstance
+    .to('role:staff')
+    .to('role:manager')
+    .to('role:admin')
+    .emit(eventName, {
+      eventId,
+      emittedAt,
+      order,
+      ...meta
+    });
+
+  // Owner customer room receives their own order details
   if (ownerUserId) {
-    targetRooms.push(`user:${String(ownerUserId)}`);
+    ioInstance.to(`user:${String(ownerUserId)}`).emit(eventName, {
+      eventId,
+      emittedAt,
+      order,
+      ...meta
+    });
   }
 
-  let emitter = ioInstance;
-  for (const room of targetRooms) {
-    emitter = emitter.to(room);
-  }
-
-  emitter.emit(eventName, {
-    eventId: crypto.randomUUID(),
-    emittedAt: Date.now(),
-    order,
+  // Table/order-token subscribers receive order updates without exposing phone PII
+  const safeGuestOrder = { ...order };
+  delete safeGuestOrder.customerPhone;
+  ioInstance.to(`order:${order.id}`).emit(eventName, {
+    eventId,
+    emittedAt,
+    order: safeGuestOrder,
     ...meta
   });
+}
+
+export function emitStaffCallEvent(eventName, staffCall) {
+  if (!ioInstance || !staffCall) return;
+  const eventId = crypto.randomUUID();
+  const emittedAt = Date.now();
+  ioInstance
+    .to('role:staff')
+    .to('role:manager')
+    .to('role:admin')
+    .emit(eventName, {
+      eventId,
+      emittedAt,
+      staffCall
+    });
+
+  const { customerPhone: _omitPhone, ...publicStaffCall } = staffCall;
+  ioInstance.to('public:menu').emit(eventName, {
+    eventId,
+    emittedAt,
+    staffCall: publicStaffCall
+  });
+}
+
+export function emitStaffStationSyncEvent(payload = {}) {
+  if (!ioInstance) return;
+  ioInstance
+    .to('role:staff')
+    .to('role:manager')
+    .to('role:admin')
+    .emit('staff:tickets_synced', {
+      eventId: crypto.randomUUID(),
+      emittedAt: Date.now(),
+      ...payload
+    });
 }
 
 export function emitRatingUpdatedEvent(summary) {

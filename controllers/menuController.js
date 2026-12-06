@@ -10,6 +10,19 @@ import {
 import { emitCatalogEvent } from '../socket/io.js';
 
 const VALID_CLASSIFICATIONS = ['Veg', 'Non-Veg'];
+const UNDO_DELETE_WINDOW_MS = 30 * 1000;
+
+export async function purgeExpiredDeletedMenuItems() {
+  const now = new Date();
+  const expired = await MenuItem.find(
+    { isDeleted: true, deleteExpiresAt: { $lte: now } },
+    'itemId'
+  ).lean();
+  if (expired.length === 0) return 0;
+  const ids = expired.map((d) => d.itemId);
+  const res = await MenuItem.deleteMany({ itemId: { $in: ids }, isDeleted: true });
+  return res.deletedCount || 0;
+}
 
 function resolveClassificationFromBody(body, requireExplicit = true) {
   if (body.classification !== undefined) {
@@ -71,9 +84,10 @@ const toClientMenuItem = (m, stats = { averageRating: 0, ratingCount: 0 }) => {
 };
 
 export async function getMenu(_req, res) {
+  await purgeExpiredDeletedMenuItems().catch(() => {});
   const [categories, items, ratingStatsMap] = await Promise.all([
     Category.find({}).sort({ createdAt: 1 }).lean(),
-    MenuItem.find({}).sort({ createdAt: 1 }).lean(),
+    MenuItem.find({ isDeleted: { $ne: true } }).sort({ createdAt: 1 }).lean(),
     getRatingStatsMap()
   ]);
   return res.json({
@@ -144,9 +158,9 @@ export async function updateMenuItem(req, res) {
   }
 
   const updated = await MenuItem.findOneAndUpdate(
-    { itemId: id },
+    { itemId: id, isDeleted: { $ne: true } },
     { $set: updates },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).lean();
   if (!updated) return res.status(404).json({ error: 'Dish not found.' });
   const summary = await getSummaryForItem(updated.itemId);
@@ -157,7 +171,7 @@ export async function updateMenuItem(req, res) {
 
 export async function toggleAvailability(req, res) {
   const { id } = req.params;
-  const item = await MenuItem.findOne({ itemId: id });
+  const item = await MenuItem.findOne({ itemId: id, isDeleted: { $ne: true } });
   if (!item) return res.status(404).json({ error: 'Dish not found.' });
   item.isAvailable = !item.isAvailable;
   await item.save();
@@ -169,7 +183,7 @@ export async function toggleAvailability(req, res) {
 
 export async function toggleBestseller(req, res) {
   const { id } = req.params;
-  const item = await MenuItem.findOne({ itemId: id });
+  const item = await MenuItem.findOne({ itemId: id, isDeleted: { $ne: true } });
   if (!item) return res.status(404).json({ error: 'Dish not found.' });
   item.isBestseller = !item.isBestseller;
   await item.save();
@@ -181,18 +195,59 @@ export async function toggleBestseller(req, res) {
 
 export async function deleteMenuItem(req, res) {
   const { id } = req.params;
-  const deleted = await MenuItem.findOneAndDelete({ itemId: id });
-  if (!deleted) return res.status(404).json({ error: 'Dish not found.' });
-  await FoodRating.deleteMany({ foodItemId: id });
+  const now = new Date();
+  const undoExpiresAt = new Date(now.getTime() + UNDO_DELETE_WINDOW_MS);
+  const softDeleted = await MenuItem.findOneAndUpdate(
+    { itemId: id, isDeleted: { $ne: true } },
+    { $set: { isDeleted: true, deletedAt: now, deleteExpiresAt: undoExpiresAt } },
+    { returnDocument: 'after' }
+  ).lean();
+
+  if (!softDeleted) return res.status(404).json({ error: 'Dish not found.' });
   emitCatalogEvent('menu:updated', { action: 'item_deleted', itemId: id });
-  return res.json({ ok: true });
+  return res.json({
+    ok: true,
+    itemId: id,
+    name: softDeleted.name,
+    undoExpiresAt: undoExpiresAt.getTime(),
+    undoExpiresInSeconds: Math.round(UNDO_DELETE_WINDOW_MS / 1000)
+  });
+}
+
+export async function restoreMenuItem(req, res) {
+  const { id } = req.params;
+  const existing = await MenuItem.findOne({ itemId: id }).lean();
+  if (!existing) {
+    return res.status(404).json({ error: 'Dish could not be restored because it was permanently removed.' });
+  }
+  if (!existing.isDeleted) {
+    return res.status(409).json({ error: 'Dish is already restored and active on the menu.' });
+  }
+  if (existing.deleteExpiresAt && new Date(existing.deleteExpiresAt).getTime() <= Date.now()) {
+    await MenuItem.deleteOne({ itemId: id, isDeleted: true });
+    return res.status(410).json({ error: 'Undo window expired. Dish has been permanently deleted.' });
+  }
+
+  const restored = await MenuItem.findOneAndUpdate(
+    { itemId: id, isDeleted: true },
+    { $set: { isDeleted: false, deletedAt: null, deleteExpiresAt: null } },
+    { returnDocument: 'after' }
+  ).lean();
+  if (!restored) {
+    return res.status(409).json({ error: 'Dish was already restored.' });
+  }
+
+  const summary = await getSummaryForItem(restored.itemId);
+  const clientItem = toClientMenuItem(restored, summary);
+  emitCatalogEvent('menu:updated', { action: 'item_created', item: clientItem });
+  return res.json({ ok: true, item: clientItem });
 }
 
 export async function seedMenu(_req, res) {
   await syncMissingCategories();
   const added = await syncMissingMenuDishes();
   await migrateMenuClassifications();
-  const items = await MenuItem.find({}).sort({ createdAt: 1 }).lean();
+  const items = await MenuItem.find({ isDeleted: { $ne: true } }).sort({ createdAt: 1 }).lean();
   return res.json({ added, items: items.map(toClientMenuItem) });
 }
 

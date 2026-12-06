@@ -7,6 +7,7 @@ import {
   toggleAvailability,
   toggleBestseller,
   deleteMenuItem,
+  restoreMenuItem,
   seedMenu,
   createCategory,
   deleteCategory
@@ -22,6 +23,7 @@ menuRouter.put('/:id', requireAuth, requireRoles('admin', 'manager'), updateMenu
 menuRouter.patch('/:id/availability', requireAuth, requireRoles('admin', 'manager'), toggleAvailability);
 menuRouter.patch('/:id/bestseller', requireAuth, requireRoles('admin', 'manager'), toggleBestseller);
 menuRouter.delete('/:id', requireAuth, requireRoles('admin', 'manager'), deleteMenuItem);
+menuRouter.post('/:id/restore', requireAuth, requireRoles('admin', 'manager'), restoreMenuItem);
 
 categoriesRouter.post('/', requireAuth, requireRoles('admin', 'manager'), createCategory);
 categoriesRouter.delete('/:id', requireAuth, requireRoles('admin', 'manager'), deleteCategory);

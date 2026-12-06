@@ -37,7 +37,10 @@ const menuItemSchema = new mongoose.Schema(
     collections: [{ type: String }],
     addOns: [addOnSchema],
     image: { type: String, required: true },
-    tags: [{ type: String }]
+    tags: [{ type: String }],
+    isDeleted: { type: Boolean, default: false, index: true },
+    deletedAt: { type: Date, default: null },
+    deleteExpiresAt: { type: Date, default: null }
   },
   { timestamps: true }
 );

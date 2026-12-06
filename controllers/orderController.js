@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { Order } from '../models/Order.js';
 import { Table } from '../models/Table.js';
 import { MenuItem } from '../models/MenuItem.js';
+import { FoodRating } from '../models/FoodRating.js';
+import { StaffTicketArchive } from '../models/StaffTicketArchive.js';
 import { resolveAuthenticatedUser } from '../middleware/auth.js';
 import {
   createRazorpayOrder,
@@ -9,13 +11,29 @@ import {
   isRazorpayConfigured,
   verifyRazorpaySignature
 } from '../utils/razorpay.js';
-import { emitOrderRealtimeEvent, emitCatalogEvent } from '../socket/io.js';
+import { normalizePhoneNumber } from '../utils/smsProvider.js';
+import {
+  emitOrderRealtimeEvent,
+  emitCatalogEvent,
+  emitStaffStationSyncEvent
+} from '../socket/io.js';
 
 const CANCELLATION_WINDOW_MS = 120 * 1000;
+const SERVED_HISTORY_RETENTION_MS = 60 * 60 * 1000; // 1 hour
+const STAFF_ARCHIVE_TTL_MS = 24 * 60 * 60 * 1000; // 1 day
 const CANCELLABLE_STATUSES = ['pending', 'accepted'];
 const CANCELLED_STATUSES = new Set(['CANCELLED', 'rejected']);
 
-const toClientOrder = (o) => {
+function sanitizeContactPhone(raw) {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+  const trimmed = String(raw).trim();
+  if (!trimmed) return '';
+  const e164 = normalizePhoneNumber(trimmed);
+  if (e164) return e164;
+  return trimmed.replace(/[^\d+\s()-]/g, '').slice(0, 20).trim();
+}
+
+const toClientOrder = (o, { includeCustomerContact = false } = {}) => {
   const createdMs = new Date(o.createdAt).getTime();
   return {
     id: o.orderNumber,
@@ -33,6 +51,8 @@ const toClientOrder = (o) => {
     razorpayOrderId: o.razorpayOrderId,
     razorpayPaymentId: o.razorpayPaymentId,
     paymentVerifiedAt: o.paymentVerifiedAt ? new Date(o.paymentVerifiedAt).getTime() : undefined,
+    servedAt: o.servedAt ? new Date(o.servedAt).getTime() : undefined,
+    staffStationArchived: Boolean(o.staffStationArchived),
     cancelledAt: o.cancelledAt ? new Date(o.cancelledAt).getTime() : undefined,
     cancelledBy: o.cancelledBy,
     cancellationReason: o.cancellationReason,
@@ -40,6 +60,7 @@ const toClientOrder = (o) => {
     refundId: o.refundId,
     refundNotes: o.refundNotes,
     customerName: o.customerName || `Table ${o.tableNumber}`,
+    ...(includeCustomerContact ? { customerPhone: o.customerPhone || '' } : {}),
     specialInstructions: o.specialInstructions,
     createdAt: createdMs,
     cancellationDeadline: createdMs + CANCELLATION_WINDOW_MS,
@@ -87,6 +108,8 @@ export async function createOrder(req, res) {
       items,
       paymentMethod: rawPaymentMethod,
       specialInstructions,
+      customerName: rawCustomerName,
+      customerPhone: rawCustomerPhone,
       idempotencyKey
     } = req.body || {};
 
@@ -153,11 +176,17 @@ export async function createOrder(req, res) {
 
     for (const id of requestedIds) {
       const dbDish = dbMap.get(id);
-      if (!dbDish) {
-        return res.status(400).json({ error: `Menu item "${id}" does not exist.` });
+      if (!dbDish || dbDish.isDeleted) {
+        return res.status(400).json({
+          error: 'One or more dishes are currently Out of Stock. Please remove unavailable items and try again.',
+          code: 'OUT_OF_STOCK'
+        });
       }
       if (!dbDish.isAvailable) {
-        return res.status(400).json({ error: `"${dbDish.name}" is currently unavailable.` });
+        return res.status(400).json({
+          error: `${dbDish.name} is currently Out of Stock.`,
+          code: 'OUT_OF_STOCK'
+        });
       }
 
       const quantity = qtyById.get(id);
@@ -228,6 +257,12 @@ export async function createOrder(req, res) {
     }
 
     const authUser = await resolveAuthenticatedUser(req).catch(() => null);
+    const resolvedCustomerName =
+      (typeof rawCustomerName === 'string' && rawCustomerName.trim().slice(0, 80)) ||
+      authUser?.name ||
+      `Table ${normalizedTable}`;
+    const resolvedCustomerPhone =
+      sanitizeContactPhone(rawCustomerPhone) || authUser?.phone || '';
     const now = Date.now();
     const created = await Order.create({
       orderNumber,
@@ -242,7 +277,8 @@ export async function createOrder(req, res) {
       status: 'pending',
       paymentStatus: 'PENDING',
       paymentMethod: normalizedMethod,
-      customerName: authUser?.name || `Table ${normalizedTable}`,
+      customerName: resolvedCustomerName,
+      customerPhone: resolvedCustomerPhone,
       specialInstructions: combinedInstructions,
       idempotencyKey: idempotencyKey ? String(idempotencyKey) : undefined,
       editExpiresAt: now + 120 * 1000,
@@ -262,7 +298,7 @@ export async function createOrder(req, res) {
     tableDoc.currentOrderId = created.orderNumber;
     await tableDoc.save();
 
-    const clientOrder = toClientOrder(created.toObject());
+    const clientOrder = toClientOrder(created.toObject(), { includeCustomerContact: true });
     emitOrderRealtimeEvent('order:created', clientOrder, {
       ownerUserId: created.userId ? String(created.userId) : undefined
     });
@@ -293,7 +329,9 @@ export async function createOrder(req, res) {
 
 export async function listOrders(_req, res) {
   const orders = await Order.find({}).sort({ createdAt: -1 }).lean();
-  return res.json({ orders: orders.map(toClientOrder) });
+  return res.json({
+    orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: true }))
+  });
 }
 
 export async function getMyOrders(req, res) {
@@ -303,7 +341,9 @@ export async function getMyOrders(req, res) {
   })
     .sort({ createdAt: -1 })
     .lean();
-  return res.json({ orders: orders.map(toClientOrder) });
+  return res.json({
+    orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: true }))
+  });
 }
 
 export async function getOrdersForTable(req, res) {
@@ -318,7 +358,8 @@ export async function getOrdersForTable(req, res) {
   })
     .sort({ createdAt: -1 })
     .lean();
-  return res.json({ orders: orders.map(toClientOrder) });
+  // Never expose customerPhone to unrelated table guests
+  return res.json({ orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: false })) });
 }
 
 export async function getOrderById(req, res) {
@@ -328,6 +369,7 @@ export async function getOrderById(req, res) {
 
   const token = req.query.token ? String(req.query.token) : '';
   const hasPublicToken = token && token === order.publicToken;
+  let includeContact = false;
 
   if (!hasPublicToken) {
     try {
@@ -340,12 +382,13 @@ export async function getOrderById(req, res) {
       if (!isStaffRole && !isOwnerCustomer) {
         return res.status(403).json({ error: 'Forbidden.' });
       }
+      includeContact = isStaffRole || isOwnerCustomer;
     } catch {
       return res.status(401).json({ error: 'Invalid or expired authentication token.' });
     }
   }
 
-  return res.json({ order: toClientOrder(order) });
+  return res.json({ order: toClientOrder(order, { includeCustomerContact: includeContact }) });
 }
 
 export async function updateOrderStatus(req, res) {
@@ -362,7 +405,10 @@ export async function updateOrderStatus(req, res) {
   }
 
   order.status = status;
-  if (status === 'rejected') {
+  if (status === 'served') {
+    order.servedAt = order.servedAt || new Date();
+    order.staffStationArchived = false;
+  } else if (status === 'rejected') {
     order.editingLocked = true;
     order.cancelledAt = new Date();
     order.cancelledBy = req.user?.role || 'staff';
@@ -373,7 +419,7 @@ export async function updateOrderStatus(req, res) {
     actor: req.user?.role || 'staff'
   });
   await order.save();
-  const clientOrder = toClientOrder(order.toObject());
+  const clientOrder = toClientOrder(order.toObject(), { includeCustomerContact: true });
   emitOrderRealtimeEvent('order:status_changed', clientOrder, {
     ownerUserId: order.userId ? String(order.userId) : undefined,
     status: clientOrder.status
@@ -436,7 +482,7 @@ export async function updateOrderPayment(req, res) {
     actor: req.user?.role || 'staff'
   });
   await order.save();
-  const clientOrder = toClientOrder(order.toObject());
+  const clientOrder = toClientOrder(order.toObject(), { includeCustomerContact: true });
   emitOrderRealtimeEvent('order:payment_updated', clientOrder, {
     ownerUserId: order.userId ? String(order.userId) : undefined
   });
@@ -478,10 +524,18 @@ export async function initiateRazorpayPayment(req, res) {
     order.razorpayOrderId = rpOrder.razorpayOrderId;
     await order.save();
 
-    const clientOrder = toClientOrder(order.toObject());
-    emitOrderRealtimeEvent('order:payment_updated', clientOrder, {
-      ownerUserId: order.userId ? String(order.userId) : undefined
-    });
+    const includeContact = Boolean(
+      (auth.user && ['admin', 'manager', 'staff'].includes(auth.user.role)) ||
+      (auth.user && order.userId && String(order.userId) === String(auth.user.id))
+    );
+    const clientOrder = toClientOrder(order.toObject(), { includeCustomerContact: includeContact });
+    emitOrderRealtimeEvent(
+      'order:payment_updated',
+      toClientOrder(order.toObject(), { includeCustomerContact: true }),
+      {
+        ownerUserId: order.userId ? String(order.userId) : undefined
+      }
+    );
 
     return res.json({
       keyId: rpOrder.keyId,
@@ -587,10 +641,20 @@ export async function verifyRazorpayPayment(req, res) {
         actor: 'system'
       });
       await order.save();
-      const refundPendingOrder = toClientOrder(order.toObject());
-      emitOrderRealtimeEvent('order:payment_updated', refundPendingOrder, {
-        ownerUserId: order.userId ? String(order.userId) : undefined
+      const refundIncludeContact = Boolean(
+        (auth.user && ['admin', 'manager', 'staff'].includes(auth.user.role)) ||
+        (auth.user && order.userId && String(order.userId) === String(auth.user.id))
+      );
+      const refundPendingOrder = toClientOrder(order.toObject(), {
+        includeCustomerContact: refundIncludeContact
       });
+      emitOrderRealtimeEvent(
+        'order:payment_updated',
+        toClientOrder(order.toObject(), { includeCustomerContact: true }),
+        {
+          ownerUserId: order.userId ? String(order.userId) : undefined
+        }
+      );
       return res.status(409).json({
         error: 'Order was already cancelled. Your verified payment has been marked for refund processing.',
         order: refundPendingOrder
@@ -604,10 +668,20 @@ export async function verifyRazorpayPayment(req, res) {
     });
     await order.save();
 
-    const verifiedOrder = toClientOrder(order.toObject());
-    emitOrderRealtimeEvent('order:payment_updated', verifiedOrder, {
-      ownerUserId: order.userId ? String(order.userId) : undefined
+    const verifiedIncludeContact = Boolean(
+      (auth.user && ['admin', 'manager', 'staff'].includes(auth.user.role)) ||
+      (auth.user && order.userId && String(order.userId) === String(auth.user.id))
+    );
+    const verifiedOrder = toClientOrder(order.toObject(), {
+      includeCustomerContact: verifiedIncludeContact
     });
+    emitOrderRealtimeEvent(
+      'order:payment_updated',
+      toClientOrder(order.toObject(), { includeCustomerContact: true }),
+      {
+        ownerUserId: order.userId ? String(order.userId) : undefined
+      }
+    );
 
     return res.json({
       ok: true,
@@ -644,10 +718,19 @@ export async function recordRazorpayFailure(req, res) {
       note: typeof reason === 'string' && reason !== 'cancelled' ? reason.slice(0, 140) : undefined
     });
     await order.save();
-    const clientOrder = toClientOrder(order.toObject());
-    emitOrderRealtimeEvent('order:payment_updated', clientOrder, {
-      ownerUserId: order.userId ? String(order.userId) : undefined
+    const clientOrder = toClientOrder(order.toObject(), {
+      includeCustomerContact: Boolean(
+        (auth.user && ['admin', 'manager', 'staff'].includes(auth.user.role)) ||
+        (auth.user && order.userId && String(order.userId) === String(auth.user.id))
+      )
     });
+    emitOrderRealtimeEvent(
+      'order:payment_updated',
+      toClientOrder(order.toObject(), { includeCustomerContact: true }),
+      {
+        ownerUserId: order.userId ? String(order.userId) : undefined
+      }
+    );
     return res.json({ ok: true, order: clientOrder });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Unable to record payment status.' });
@@ -679,10 +762,19 @@ export async function switchOrderToCounter(req, res) {
       actor: 'customer'
     });
     await order.save();
-    const clientOrder = toClientOrder(order.toObject());
-    emitOrderRealtimeEvent('order:payment_updated', clientOrder, {
-      ownerUserId: order.userId ? String(order.userId) : undefined
+    const clientOrder = toClientOrder(order.toObject(), {
+      includeCustomerContact: Boolean(
+        (auth.user && ['admin', 'manager', 'staff'].includes(auth.user.role)) ||
+        (auth.user && order.userId && String(order.userId) === String(auth.user.id))
+      )
     });
+    emitOrderRealtimeEvent(
+      'order:payment_updated',
+      toClientOrder(order.toObject(), { includeCustomerContact: true }),
+      {
+        ownerUserId: order.userId ? String(order.userId) : undefined
+      }
+    );
     return res.json({ ok: true, order: clientOrder });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Unable to update payment method.' });
@@ -824,9 +916,13 @@ async function executeOrderCancellation(req, res, orderId, { token, reason } = {
     );
 
     const clientOrder = toClientOrder(updated.toObject());
-    emitOrderRealtimeEvent('order:cancelled', clientOrder, {
-      ownerUserId: updated.userId ? String(updated.userId) : undefined
-    });
+    emitOrderRealtimeEvent(
+      'order:cancelled',
+      toClientOrder(updated.toObject(), { includeCustomerContact: true }),
+      {
+        ownerUserId: updated.userId ? String(updated.userId) : undefined
+      }
+    );
 
     return res.json({
       ok: true,
@@ -876,7 +972,8 @@ export async function modifyGraceOrder(req, res) {
   }
 
   const dbItems = await MenuItem.find({
-    itemId: { $in: items.map((i) => i.menuItemId) }
+    itemId: { $in: items.map((i) => i.menuItemId) },
+    isDeleted: { $ne: true }
   }).lean();
   const dbMap = new Map(dbItems.map((d) => [d.itemId, d]));
 
@@ -885,7 +982,11 @@ export async function modifyGraceOrder(req, res) {
     const qty = Number(it.quantity);
     if (!Number.isInteger(qty) || qty < 1) continue;
     const dish = dbMap.get(it.menuItemId);
-    if (!dish) return res.status(400).json({ error: `Unknown item ${it.menuItemId}` });
+    if (!dish || !dish.available) {
+      return res.status(400).json({
+        error: dish?.name ? `${dish.name} is currently Out of Stock.` : 'Out of Stock'
+      });
+    }
     verifiedItems.push({
       menuItemId: dish.itemId,
       name: dish.name,
@@ -913,9 +1014,271 @@ export async function modifyGraceOrder(req, res) {
   }
 
   await order.save();
-  const clientOrder = toClientOrder(order.toObject());
+  const clientOrder = toClientOrder(order.toObject(), { includeCustomerContact: true });
   emitOrderRealtimeEvent('order:updated', clientOrder, {
     ownerUserId: order.userId ? String(order.userId) : undefined
   });
   return res.json({ order: clientOrder });
+}
+
+export async function syncStaffStationArchive() {
+  const cutoff = new Date(Date.now() - SERVED_HISTORY_RETENTION_MS);
+  const eligible = await Order.find({
+    status: 'served',
+    staffStationArchived: { $ne: true },
+    $or: [
+      { servedAt: { $lte: cutoff } },
+      { servedAt: { $exists: false }, updatedAt: { $lte: cutoff } }
+    ]
+  }).lean();
+
+  if (eligible.length === 0) return 0;
+
+  const now = new Date();
+  const archivedIds = [];
+  for (const ord of eligible) {
+    const servedAtDate = ord.servedAt ? new Date(ord.servedAt) : new Date(ord.updatedAt || ord.createdAt);
+    const archivedAtDate = new Date(servedAtDate.getTime() + SERVED_HISTORY_RETENTION_MS);
+    const effectiveArchivedAt = archivedAtDate > now ? now : archivedAtDate;
+    const expiresAtDate = new Date(effectiveArchivedAt.getTime() + STAFF_ARCHIVE_TTL_MS);
+
+    if (expiresAtDate > now) {
+      await StaffTicketArchive.updateOne(
+        { orderNumber: ord.orderNumber },
+        {
+          $setOnInsert: {
+            orderNumber: ord.orderNumber,
+            tableNumber: ord.tableNumber,
+            customerName: ord.customerName || `Table ${ord.tableNumber}`,
+            customerPhone: ord.customerPhone || '',
+            items: ord.items || [],
+            total: ord.total,
+            paymentStatus: ord.paymentStatus,
+            paymentMethod: ord.paymentMethod,
+            servedAt: servedAtDate,
+            archivedAt: effectiveArchivedAt,
+            expiresAt: expiresAtDate
+          }
+        },
+        { upsert: true }
+      );
+    }
+    await Order.updateOne(
+      { _id: ord._id },
+      { $set: { staffStationArchived: true, ...(ord.servedAt ? {} : { servedAt: servedAtDate }) } }
+    );
+    archivedIds.push(ord.orderNumber);
+  }
+
+  emitStaffStationSyncEvent({ archivedOrderIds: archivedIds });
+  return archivedIds.length;
+}
+
+export async function getStaffStationTickets(_req, res) {
+  try {
+    await syncStaffStationArchive();
+    const now = new Date();
+
+    const [liveDocs, servedDocs, archiveDocs] = await Promise.all([
+      Order.find({ status: { $in: ['pending', 'accepted', 'preparing', 'ready'] } })
+        .sort({ createdAt: -1 })
+        .lean(),
+      Order.find({ status: 'served', staffStationArchived: { $ne: true } })
+        .sort({ servedAt: -1, updatedAt: -1 })
+        .lean(),
+      StaffTicketArchive.find({ expiresAt: { $gt: now } })
+        .sort({ archivedAt: -1 })
+        .lean()
+    ]);
+
+    return res.json({
+      liveTickets: liveDocs.map((o) => toClientOrder(o, { includeCustomerContact: true })),
+      servedHistory: servedDocs.map((o) => toClientOrder(o, { includeCustomerContact: true })),
+      archivedTickets: archiveDocs.map((a) => ({
+        id: a.orderNumber,
+        tableNumber: a.tableNumber,
+        customerName: a.customerName || `Table ${a.tableNumber}`,
+        customerPhone: a.customerPhone || '',
+        items: a.items || [],
+        total: a.total,
+        paymentStatus: a.paymentStatus,
+        paymentMethod: a.paymentMethod,
+        servedAt: new Date(a.servedAt).getTime(),
+        archivedAt: new Date(a.archivedAt).getTime(),
+        expiresAt: new Date(a.expiresAt).getTime()
+      })),
+      serverNow: Date.now()
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Unable to load staff station tickets.' });
+  }
+}
+
+function getIsoWeekLabel(date) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export async function getOrderAnalytics(req, res) {
+  try {
+    const range = String(req.query?.range || '30d');
+    const fromParam = req.query?.from ? new Date(String(req.query.from)) : null;
+    const toParam = req.query?.to ? new Date(String(req.query.to)) : null;
+
+    const dateFilter = {};
+    if (fromParam && !Number.isNaN(fromParam.getTime())) {
+      dateFilter.$gte = fromParam;
+    } else if (range === '7d') {
+      dateFilter.$gte = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    } else if (range === '30d') {
+      dateFilter.$gte = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    } else if (range === '90d') {
+      dateFilter.$gte = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    }
+    if (toParam && !Number.isNaN(toParam.getTime())) {
+      const endOfDay = new Date(toParam);
+      endOfDay.setHours(23, 59, 59, 999);
+      dateFilter.$lte = endOfDay;
+    }
+
+    const orderQuery = Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {};
+    const ratingQuery = Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {};
+
+    const [orders, ratings] = await Promise.all([
+      Order.find(orderQuery).sort({ createdAt: 1 }).lean(),
+      FoodRating.find(ratingQuery).lean()
+    ]);
+
+    const dailyMap = new Map();
+    const weeklyMap = new Map();
+    const monthlyMap = new Map();
+    const dishMap = new Map();
+    const statusCounts = {
+      pending: 0,
+      accepted: 0,
+      preparing: 0,
+      ready: 0,
+      served: 0,
+      CANCELLED: 0,
+      rejected: 0
+    };
+
+    const STATUS_LABELS = {
+      pending: 'Pending',
+      accepted: 'Accepted',
+      preparing: 'Preparing',
+      ready: 'Ready',
+      served: 'Served',
+      CANCELLED: 'Cancelled',
+      rejected: 'Rejected'
+    };
+
+    let validOrdersCount = 0;
+    let activeOrdersCount = 0;
+    let completedOrdersCount = 0;
+    let collectedRevenue = 0;
+    let cancelledOrders = 0;
+
+    for (const o of orders) {
+      if (o.status in statusCounts) {
+        statusCounts[o.status] += 1;
+      }
+      const isCancelled = CANCELLED_STATUSES.has(o.status);
+      if (isCancelled) {
+        cancelledOrders += 1;
+        continue;
+      }
+
+      validOrdersCount += 1;
+      if (o.status === 'served') {
+        completedOrdersCount += 1;
+      } else {
+        activeOrdersCount += 1;
+      }
+      const paid = PAID_STATUSES.has(o.paymentStatus);
+      const orderRevenue = paid ? Number(o.total || 0) : 0;
+      if (paid) {
+        collectedRevenue += Number(o.total || 0);
+      }
+
+      const d = new Date(o.createdAt);
+      const dayKey = d.toISOString().slice(0, 10);
+      const weekKey = getIsoWeekLabel(d);
+      const monthKey = dayKey.slice(0, 7);
+
+      const dEntry = dailyMap.get(dayKey) || { key: dayKey, label: dayKey.slice(5), orders: 0, revenue: 0 };
+      dEntry.orders += 1;
+      dEntry.revenue = Number((dEntry.revenue + orderRevenue).toFixed(2));
+      dailyMap.set(dayKey, dEntry);
+
+      const wEntry = weeklyMap.get(weekKey) || { key: weekKey, label: weekKey, orders: 0, revenue: 0 };
+      wEntry.orders += 1;
+      wEntry.revenue = Number((wEntry.revenue + orderRevenue).toFixed(2));
+      weeklyMap.set(weekKey, wEntry);
+
+      const mEntry = monthlyMap.get(monthKey) || { key: monthKey, label: monthKey, orders: 0, revenue: 0 };
+      mEntry.orders += 1;
+      mEntry.revenue = Number((mEntry.revenue + orderRevenue).toFixed(2));
+      monthlyMap.set(monthKey, mEntry);
+
+      for (const it of o.items || []) {
+        const prev = dishMap.get(it.menuItemId) || {
+          menuItemId: it.menuItemId,
+          name: it.name,
+          quantity: 0,
+          revenue: 0
+        };
+        prev.quantity += Number(it.quantity || 0);
+        prev.revenue = Number((prev.revenue + Number(it.price || 0) * Number(it.quantity || 0)).toFixed(2));
+        dishMap.set(it.menuItemId, prev);
+      }
+    }
+
+    const ratingDistMap = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    for (const r of ratings) {
+      const stars = Number(r.rating);
+      if (stars >= 1 && stars <= 5) {
+        ratingDistMap[stars] += 1;
+      }
+    }
+
+    return res.json({
+      range,
+      from: dateFilter.$gte ? dateFilter.$gte.toISOString().slice(0, 10) : '',
+      to: dateFilter.$lte ? dateFilter.$lte.toISOString().slice(0, 10) : '',
+      summary: {
+        totalOrders: orders.length,
+        activeOrders: activeOrdersCount,
+        completedOrders: completedOrdersCount,
+        cancelledOrders,
+        collectedRevenue: Number(collectedRevenue.toFixed(2)),
+        avgOrderValue:
+          validOrdersCount > 0 ? Number((collectedRevenue / validOrdersCount).toFixed(2)) : 0,
+        totalReviews: ratings.length
+      },
+      dailyTrend: Array.from(dailyMap.values()).slice(-14),
+      weeklyTrend: Array.from(weeklyMap.values()).slice(-12),
+      monthlyTrend: Array.from(monthlyMap.values()).slice(-12),
+      popularDishes: Array.from(dishMap.values())
+        .sort((a, b) => b.quantity - a.quantity)
+        .slice(0, 8),
+      statusDistribution: Object.entries(statusCounts)
+        .filter(([, count]) => count > 0)
+        .map(([status, count]) => ({
+          status,
+          label: STATUS_LABELS[status] || status,
+          count
+        })),
+      ratingDistribution: [5, 4, 3, 2, 1].map((stars) => ({
+        stars,
+        count: ratingDistMap[stars]
+      }))
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Unable to compute analytics.' });
+  }
 }

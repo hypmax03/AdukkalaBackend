@@ -1,7 +1,43 @@
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/User.js';
+import { OtpChallenge } from '../models/OtpChallenge.js';
 import { AUTH_COOKIE_NAME, getJwtSecret, toSafeUser } from '../middleware/auth.js';
+import {
+  isSmsProviderConfigured,
+  normalizePhoneNumber,
+  sendOtpSms
+} from '../utils/smsProvider.js';
+
+const OTP_EXPIRY_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_RATE_WINDOW_MS = 15 * 60 * 1000;
+const OTP_MAX_REQUESTS_PER_WINDOW = 5;
+const OTP_MAX_VERIFY_ATTEMPTS = 5;
+const otpRateTracker = new Map();
+
+function hashOtpCode(phone, otp) {
+  return crypto
+    .createHmac('sha256', getJwtSecret())
+    .update(`${phone}:${otp}`)
+    .digest('hex');
+}
+
+function checkOtpRateLimit(key) {
+  const now = Date.now();
+  const windowStart = now - OTP_RATE_WINDOW_MS;
+  const recent = (otpRateTracker.get(key) || []).filter((ts) => ts > windowStart);
+  if (recent.length >= OTP_MAX_REQUESTS_PER_WINDOW) {
+    const oldest = recent[0];
+    const retryAfterSeconds = Math.max(1, Math.ceil((oldest + OTP_RATE_WINDOW_MS - now) / 1000));
+    otpRateTracker.set(key, recent);
+    return { allowed: false, retryAfterSeconds };
+  }
+  recent.push(now);
+  otpRateTracker.set(key, recent);
+  return { allowed: true, retryAfterSeconds: 0 };
+}
 
 const isProduction = () => process.env.NODE_ENV === 'production';
 
@@ -27,6 +63,9 @@ function handleUserWriteError(err, res, fallbackMessage) {
     const keyField = Object.keys(err.keyPattern || err.keyValue || {})[0];
     if (keyField === 'username') {
       return res.status(409).json({ error: 'That username is already taken.' });
+    }
+    if (keyField === 'phone') {
+      return res.status(409).json({ error: 'An account with that mobile number already exists.' });
     }
     return res.status(409).json({ error: 'An account with that email already exists.' });
   }
@@ -88,7 +127,7 @@ export async function login(req, res) {
 
 export async function registerCustomer(req, res) {
   try {
-    const { name, username, email, password, role } = req.body || {};
+    const { name, username, email, phone, password, role } = req.body || {};
     if (role !== undefined && role !== 'customer') {
       return res.status(403).json({
         error: 'Self-registration is only permitted for customer accounts.'
@@ -113,6 +152,17 @@ export async function registerCustomer(req, res) {
       return res.status(409).json({ error: 'An account with that email already exists.' });
     }
 
+    let normalizedPhone;
+    if (phone !== undefined && String(phone).trim()) {
+      normalizedPhone = normalizePhoneNumber(phone);
+      if (!normalizedPhone) {
+        return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number (or E.164 format).' });
+      }
+      if (await User.exists({ phone: normalizedPhone })) {
+        return res.status(409).json({ error: 'An account with that mobile number already exists.' });
+      }
+    }
+
     let finalUsername;
     if (username && String(username).trim()) {
       finalUsername = sanitizeUsername(username);
@@ -132,6 +182,7 @@ export async function registerCustomer(req, res) {
       name: name.trim(),
       username: finalUsername,
       email: normalizedEmail,
+      ...(normalizedPhone ? { phone: normalizedPhone } : {}),
       passwordHash,
       role: 'customer',
       isActive: true
@@ -174,7 +225,7 @@ export async function getUserById(req, res) {
 }
 
 export async function listUsers(_req, res) {
-  const users = await User.find({}, 'name username email role isActive createdAt').sort({ createdAt: 1 }).lean();
+  const users = await User.find({}, 'name username email phone role isActive createdAt').sort({ createdAt: 1 }).lean();
   return res.json({
     users: users.map(toSafeUser)
   });
@@ -182,7 +233,7 @@ export async function listUsers(_req, res) {
 
 export async function createUser(req, res) {
   try {
-    const { name, username, email, password, role } = req.body || {};
+    const { name, username, email, phone, password, role } = req.body || {};
     const normalizedRole = typeof role === 'string' ? role.trim().toLowerCase() : '';
     if (normalizedRole === 'admin') {
       return res.status(403).json({
@@ -215,6 +266,17 @@ export async function createUser(req, res) {
       return res.status(409).json({ error: 'An account with that email already exists.' });
     }
 
+    let normalizedPhone;
+    if (phone !== undefined && String(phone).trim()) {
+      normalizedPhone = normalizePhoneNumber(phone);
+      if (!normalizedPhone) {
+        return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number (or E.164 format).' });
+      }
+      if (await User.exists({ phone: normalizedPhone })) {
+        return res.status(409).json({ error: 'An account with that mobile number already exists.' });
+      }
+    }
+
     let finalUsername;
     if (username && String(username).trim()) {
       finalUsername = sanitizeUsername(username);
@@ -233,6 +295,7 @@ export async function createUser(req, res) {
       name: name.trim(),
       username: finalUsername,
       email: normalizedEmail,
+      ...(normalizedPhone ? { phone: normalizedPhone } : {}),
       passwordHash,
       role: normalizedRole,
       isActive: true
@@ -282,4 +345,203 @@ export async function toggleUserStatus(req, res) {
   return res.json({
     user: toSafeUser(user)
   });
+}
+
+export async function updateMyPhone(req, res) {
+  try {
+    const rawPhone = req.body?.phone;
+    const normalizedPhone = normalizePhoneNumber(rawPhone);
+    if (!normalizedPhone) {
+      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number (or E.164 format).' });
+    }
+    const existing = await User.findOne({
+      phone: normalizedPhone,
+      _id: { $ne: req.user.id }
+    }).lean();
+    if (existing) {
+      return res.status(409).json({ error: 'That mobile number is already linked to another account.' });
+    }
+    const updated = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: { phone: normalizedPhone } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found.' });
+    return res.json({ user: toSafeUser(updated) });
+  } catch (err) {
+    return handleUserWriteError(err, res, 'Unable to update mobile number.');
+  }
+}
+
+export async function updateUserPhoneByAdmin(req, res) {
+  try {
+    const { id } = req.params;
+    const normalizedPhone = normalizePhoneNumber(req.body?.phone);
+    if (!normalizedPhone) {
+      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number (or E.164 format).' });
+    }
+    const existing = await User.findOne({ phone: normalizedPhone, _id: { $ne: id } }).lean();
+    if (existing) {
+      return res.status(409).json({ error: 'That mobile number is already linked to another account.' });
+    }
+    const updated = await User.findByIdAndUpdate(
+      id,
+      { $set: { phone: normalizedPhone } },
+      { returnDocument: 'after' }
+    ).lean();
+    if (!updated) return res.status(404).json({ error: 'User not found.' });
+    return res.json({ user: toSafeUser(updated) });
+  } catch (err) {
+    return handleUserWriteError(err, res, 'Unable to update user mobile number.');
+  }
+}
+
+export async function requestPhoneOtp(req, res) {
+  try {
+    const normalizedPhone = normalizePhoneNumber(req.body?.phone);
+    if (!normalizedPhone) {
+      return res.status(400).json({ error: 'Please enter a valid registered mobile number.' });
+    }
+
+    const customSender = req.app?.locals?.sendOtpSms;
+    if (!customSender && !isSmsProviderConfigured()) {
+      return res.status(503).json({
+        error:
+          'SMS OTP delivery is not configured yet. Please ask Admin to configure an SMS provider or sign in with password.'
+      });
+    }
+
+    const ipKey = `ip:${req.ip || 'unknown'}`;
+    const phoneKey = `phone:${normalizedPhone}`;
+    const ipLimit = checkOtpRateLimit(ipKey);
+    const phoneLimit = checkOtpRateLimit(phoneKey);
+    if (!ipLimit.allowed || !phoneLimit.allowed) {
+      const retryAfter = Math.max(ipLimit.retryAfterSeconds, phoneLimit.retryAfterSeconds);
+      return res.status(429).json({
+        error: `Too many OTP requests. Please try again in ${retryAfter} seconds.`,
+        retryAfterSeconds: retryAfter
+      });
+    }
+
+    const latestChallenge = await OtpChallenge.findOne({ phone: normalizedPhone })
+      .sort({ createdAt: -1 })
+      .lean();
+    if (latestChallenge?.lastSentAt) {
+      const elapsedMs = Date.now() - new Date(latestChallenge.lastSentAt).getTime();
+      if (elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+        const retryAfter = Math.max(1, Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000));
+        return res.status(429).json({
+          error: `Please wait ${retryAfter} seconds before requesting another OTP.`,
+          retryAfterSeconds: retryAfter
+        });
+      }
+    }
+
+    const user = await User.findOne({ phone: normalizedPhone, isActive: true }).lean();
+    const genericResponse = {
+      ok: true,
+      cooldownSeconds: Math.floor(OTP_RESEND_COOLDOWN_MS / 1000),
+      message: 'If this mobile number is registered with an active account, a 6-digit OTP has been sent.'
+    };
+
+    if (!user) {
+      // Record rate-limit timestamp without creating/leaking account status
+      await OtpChallenge.create({
+        phone: normalizedPhone,
+        userId: null,
+        otpHash: hashOtpCode(normalizedPhone, crypto.randomBytes(16).toString('hex')),
+        attempts: OTP_MAX_VERIFY_ATTEMPTS,
+        lastSentAt: new Date(),
+        consumed: true,
+        expiresAt: new Date(Date.now() + OTP_EXPIRY_MS)
+      });
+      return res.json(genericResponse);
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = hashOtpCode(normalizedPhone, otp);
+    const now = new Date();
+
+    await OtpChallenge.deleteMany({ phone: normalizedPhone, consumed: false });
+    await OtpChallenge.create({
+      phone: normalizedPhone,
+      userId: user._id,
+      otpHash,
+      attempts: 0,
+      lastSentAt: now,
+      consumed: false,
+      expiresAt: new Date(now.getTime() + OTP_EXPIRY_MS)
+    });
+
+    const sender = customSender || sendOtpSms;
+    await sender({ to: normalizedPhone, otp });
+
+    return res.json(genericResponse);
+  } catch (err) {
+    return res.status(err.status || 500).json({
+      error: err.message || 'Unable to send verification code right now.'
+    });
+  }
+}
+
+export async function verifyPhoneOtp(req, res) {
+  try {
+    const normalizedPhone = normalizePhoneNumber(req.body?.phone);
+    const rawOtp = String(req.body?.otp || '').trim();
+    if (!normalizedPhone || !/^\d{6}$/.test(rawOtp)) {
+      return res.status(400).json({ error: 'Valid mobile number and 6-digit OTP are required.' });
+    }
+
+    const challenge = await OtpChallenge.findOne({
+      phone: normalizedPhone,
+      consumed: false,
+      expiresAt: { $gt: new Date() }
+    }).sort({ createdAt: -1 });
+
+    if (!challenge || !challenge.userId) {
+      return res.status(401).json({ error: 'Invalid or expired OTP. Please request a new code.' });
+    }
+
+    if (challenge.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
+      challenge.consumed = true;
+      await challenge.save();
+      return res.status(429).json({ error: 'Maximum OTP verification attempts exceeded. Please request a new code.' });
+    }
+
+    const expectedBuf = Buffer.from(challenge.otpHash, 'utf8');
+    const actualBuf = Buffer.from(hashOtpCode(normalizedPhone, rawOtp), 'utf8');
+    const isMatch =
+      expectedBuf.length === actualBuf.length && crypto.timingSafeEqual(expectedBuf, actualBuf);
+
+    if (!isMatch) {
+      challenge.attempts += 1;
+      if (challenge.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
+        challenge.consumed = true;
+      }
+      await challenge.save();
+      return res.status(401).json({
+        error:
+          challenge.attempts >= OTP_MAX_VERIFY_ATTEMPTS
+            ? 'Maximum OTP verification attempts exceeded. Please request a new code.'
+            : 'Invalid verification code.'
+      });
+    }
+
+    const user = await User.findById(challenge.userId).lean();
+    if (!user || !user.isActive) {
+      challenge.consumed = true;
+      await challenge.save();
+      return res.status(401).json({ error: 'Account is inactive or unavailable.' });
+    }
+
+    challenge.consumed = true;
+    await challenge.save();
+
+    const token = jwt.sign({ sub: String(user._id) }, getJwtSecret(), { expiresIn: '12h' });
+    res.cookie(AUTH_COOKIE_NAME, token, cookieOptions());
+
+    return res.json({ user: toSafeUser(user), token });
+  } catch (err) {
+    return res.status(500).json({ error: 'OTP verification failed.', details: err.message });
+  }
 }

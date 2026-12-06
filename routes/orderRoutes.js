@@ -13,7 +13,9 @@ import {
   recordRazorpayFailure,
   switchOrderToCounter,
   modifyGraceOrder,
-  cancelOrder
+  cancelOrder,
+  getStaffStationTickets,
+  getOrderAnalytics
 } from '../controllers/orderController.js';
 
 export const orderRouter = express.Router();
@@ -33,6 +35,8 @@ orderRouter.get('/my', requireAuth, getMyOrders);
 
 // Protected staff/manager/admin listing & mutations
 orderRouter.get('/', requireAuth, requireRoles('admin', 'manager', 'staff'), listOrders);
+orderRouter.get('/staff-station', requireAuth, requireRoles('admin', 'manager', 'staff'), getStaffStationTickets);
+orderRouter.get('/analytics', requireAuth, requireRoles('admin'), getOrderAnalytics);
 orderRouter.patch('/:orderId/status', requireAuth, requireRoles('admin', 'manager', 'staff'), updateOrderStatus);
 orderRouter.patch('/:orderId/payment', requireAuth, requireRoles('admin', 'manager', 'staff'), updateOrderPayment);
 
