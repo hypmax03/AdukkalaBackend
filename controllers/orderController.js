@@ -26,10 +26,29 @@ import {
 } from '../socket/io.js';
 
 const CANCELLATION_WINDOW_MS = 120 * 1000;
+const CUSTOMER_ORDER_VISIBILITY_MS = 24 * 60 * 60 * 1000; // 24 hours rolling customer visibility
 const SERVED_HISTORY_RETENTION_MS = 60 * 60 * 1000; // 1 hour
 const STAFF_ARCHIVE_TTL_MS = 24 * 60 * 60 * 1000; // 1 day
 const CANCELLABLE_STATUSES = ['pending', 'accepted'];
 const CANCELLED_STATUSES = new Set(['CANCELLED', 'rejected']);
+
+/**
+ * Returns the rolling 24-hour UTC cutoff Date for customer order visibility.
+ * Orders created at or before this timestamp are hidden from customer views while preserved in MongoDB.
+ */
+function getCustomerVisibilityCutoff(nowMs = Date.now()) {
+  return new Date(nowMs - CUSTOMER_ORDER_VISIBILITY_MS);
+}
+
+/**
+ * Checks whether an individual order has reached or passed its 24-hour customer visibility window.
+ */
+function isOrderExpiredForCustomer(order, nowMs = Date.now()) {
+  if (!order?.createdAt) return false;
+  const createdMs = new Date(order.createdAt).getTime();
+  if (!Number.isFinite(createdMs)) return false;
+  return nowMs - createdMs >= CUSTOMER_ORDER_VISIBILITY_MS;
+}
 
 function sanitizeContactPhone(raw) {
   if (typeof raw !== 'string' && typeof raw !== 'number') return '';
@@ -425,9 +444,11 @@ export async function listOrders(req, res) {
 
 export async function getMyOrders(req, res) {
   try {
+    const isOperational = Boolean(req.user && ['admin', 'manager', 'staff'].includes(req.user.role));
     const orders = await Order.find({
       userId: req.user.id,
-      status: { $ne: 'CANCELLED' }
+      status: { $ne: 'CANCELLED' },
+      ...(!isOperational ? { createdAt: { $gt: getCustomerVisibilityCutoff() } } : {})
     })
       .sort({ createdAt: -1 })
       .lean();
@@ -448,7 +469,8 @@ export async function getOrdersForTable(req, res) {
     }
     const orders = await Order.find({
       tableNumber,
-      status: { $ne: 'CANCELLED' }
+      status: { $ne: 'CANCELLED' },
+      createdAt: { $gt: getCustomerVisibilityCutoff() }
     })
       .sort({ createdAt: -1 })
       .lean();
@@ -468,6 +490,7 @@ export async function getOrderById(req, res) {
     const token = req.query.token ? String(req.query.token) : '';
     const hasPublicToken = token && token === order.publicToken;
     let includeContact = false;
+    let isStaffRole = false;
 
     if (!hasPublicToken) {
       try {
@@ -475,7 +498,7 @@ export async function getOrderById(req, res) {
         if (!authUser) {
           return res.status(401).json({ error: 'Authentication or valid order token required.' });
         }
-        const isStaffRole = ['admin', 'manager', 'staff'].includes(authUser.role);
+        isStaffRole = ['admin', 'manager', 'staff'].includes(authUser.role);
         const isOwnerCustomer = order.userId && String(order.userId) === String(authUser.id);
         if (!isStaffRole && !isOwnerCustomer) {
           return res.status(403).json({ error: 'Forbidden.' });
@@ -484,6 +507,14 @@ export async function getOrderById(req, res) {
       } catch {
         return res.status(401).json({ error: 'Invalid or expired authentication token.' });
       }
+    }
+
+    // Enforce rolling 24-hour customer visibility policy without hiding orders from Admin/Manager/Staff
+    if (!isStaffRole && isOrderExpiredForCustomer(order)) {
+      return res.status(404).json({
+        error: 'This order is no longer visible in customer history after 24 hours.',
+        code: 'ORDER_VISIBILITY_EXPIRED'
+      });
     }
 
     return res.json({ order: toClientOrder(order, { includeCustomerContact: includeContact }) });
