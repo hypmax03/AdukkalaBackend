@@ -5,6 +5,7 @@ import {
   listOrders,
   getMyOrders,
   getOrdersForTable,
+  trackGuestOrders,
   getOrderById,
   updateOrderStatus,
   updateOrderPayment,
@@ -20,8 +21,9 @@ import {
 
 export const orderRouter = express.Router();
 
-// Public customer dine-in routes (guest token or auth validated in controller)
+// Public customer dine-in routes (per-order cryptographic token or auth validated in controller)
 orderRouter.post('/', createOrder);
+orderRouter.post('/guest-track', trackGuestOrders);
 orderRouter.get('/table/:tableNumber', getOrdersForTable);
 orderRouter.post('/:orderId/cancel', cancelOrder);
 orderRouter.patch('/:orderId/grace', modifyGraceOrder);

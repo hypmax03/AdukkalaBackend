@@ -134,7 +134,14 @@ export function attachSocketIO(httpServer) {
 
         const isStaff = Boolean(user && ['admin', 'manager', 'staff'].includes(user.role));
         const isOwner = Boolean(user && order.userId && String(order.userId) === String(user.id));
-        const hasValidGuestToken = Boolean(token && order.publicToken && token === order.publicToken);
+        const expectedBuf = order.publicToken ? Buffer.from(String(order.publicToken), 'utf8') : null;
+        const providedBuf = token ? Buffer.from(token, 'utf8') : null;
+        const hasValidGuestToken = Boolean(
+          expectedBuf &&
+            providedBuf &&
+            expectedBuf.length === providedBuf.length &&
+            crypto.timingSafeEqual(providedBuf, expectedBuf)
+        );
 
         if (!isStaff && !isOwner && !hasValidGuestToken) {
           return respond({ ok: false, error: 'Unauthorized to subscribe to this order.' });
@@ -203,8 +210,10 @@ export function emitOrderRealtimeEvent(eventName, order, { ownerUserId, ...meta 
 
   const eventId = crypto.randomUUID();
   const emittedAt = Date.now();
+  // Never broadcast secret guest order tokens over Socket.IO
+  const { publicToken: _omitGuestToken, ...cleanOrder } = order;
 
-  // Authorized staff/manager/admin rooms receive full order details including customerPhone
+  // Authorized staff/manager/admin rooms receive order details including customerPhone (without guest token)
   ioInstance
     .to('role:staff')
     .to('role:manager')
@@ -212,24 +221,23 @@ export function emitOrderRealtimeEvent(eventName, order, { ownerUserId, ...meta 
     .emit(eventName, {
       eventId,
       emittedAt,
-      order,
+      order: cleanOrder,
       ...meta
     });
 
-  // Owner customer room receives their own order details
+  // Owner customer room receives their own order details (without guest token)
   if (ownerUserId) {
     ioInstance.to(`user:${String(ownerUserId)}`).emit(eventName, {
       eventId,
       emittedAt,
-      order,
+      order: cleanOrder,
       ...meta
     });
   }
 
-  // Table/order-token subscribers receive order updates without exposing phone PII
-  const safeGuestOrder = { ...order };
-  delete safeGuestOrder.customerPhone;
-  ioInstance.to(`order:${order.id}`).emit(eventName, {
+  // Verified order-token subscribers receive order updates without exposing phone PII or guest token
+  const { customerPhone: _omitPhone, ...safeGuestOrder } = cleanOrder;
+  ioInstance.to(`order:${cleanOrder.id}`).emit(eventName, {
     eventId,
     emittedAt,
     order: safeGuestOrder,

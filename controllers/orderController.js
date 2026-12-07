@@ -59,11 +59,20 @@ function sanitizeContactPhone(raw) {
   return trimmed.replace(/[^\d+\s()-]/g, '').slice(0, 20).trim();
 }
 
-const toClientOrder = (o, { includeCustomerContact = false } = {}) => {
+function verifyGuestOrderToken(providedToken, expectedToken) {
+  const provided = typeof providedToken === 'string' ? providedToken.trim() : '';
+  const expected = typeof expectedToken === 'string' ? expectedToken.trim() : '';
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const toClientOrder = (o, { includeCustomerContact = false, includeGuestToken = false } = {}) => {
   const createdMs = new Date(o.createdAt).getTime();
   return {
     id: o.orderNumber,
-    publicToken: o.publicToken,
+    ...(includeGuestToken && o.publicToken ? { publicToken: o.publicToken } : {}),
     tableNumber: o.tableNumber,
     orderType: o.orderType || 'dine-in',
     businessSessionId: o.businessSessionId ? String(o.businessSessionId) : undefined,
@@ -105,8 +114,8 @@ const PAID_STATUSES = new Set(['PAID', 'paid']);
 const isOrderPaid = (order) => PAID_STATUSES.has(order?.paymentStatus);
 
 async function authorizeOrderActor(req, order, bodyToken) {
-  const token = String(bodyToken || req.query?.token || '').trim();
-  if (token && order.publicToken && token === order.publicToken) {
+  const token = String(bodyToken || req.query?.token || req.headers['x-order-token'] || '').trim();
+  if (verifyGuestOrderToken(token, order.publicToken)) {
     return { ok: true, actor: 'customer' };
   }
   const authUser = await resolveAuthenticatedUser(req).catch(() => null);
@@ -312,7 +321,7 @@ export async function createOrder(req, res) {
     const now = Date.now();
     const created = await Order.create({
       orderNumber,
-      publicToken: crypto.randomBytes(16).toString('hex'),
+      publicToken: crypto.randomBytes(24).toString('hex'),
       userId: authUser?.id || undefined,
       tableNumber: normalizedTable,
       orderType: 'dine-in',
@@ -348,8 +357,15 @@ export async function createOrder(req, res) {
     tableDoc.currentOrderId = created.orderNumber;
     await tableDoc.save();
 
-    const clientOrder = toClientOrder(created.toObject(), { includeCustomerContact: true });
-    emitOrderRealtimeEvent('order:created', clientOrder, {
+    const clientOrder = toClientOrder(created.toObject(), {
+      includeCustomerContact: true,
+      includeGuestToken: true
+    });
+    const realtimeOrder = toClientOrder(created.toObject(), {
+      includeCustomerContact: true,
+      includeGuestToken: false
+    });
+    emitOrderRealtimeEvent('order:created', realtimeOrder, {
       ownerUserId: created.userId ? String(created.userId) : undefined
     });
     emitCatalogEvent(
@@ -467,17 +483,71 @@ export async function getOrdersForTable(req, res) {
     if (!tableExists) {
       return res.status(404).json({ error: `Table "${tableNumber}" not found.` });
     }
-    const orders = await Order.find({
-      tableNumber,
+
+    const authUser = await resolveAuthenticatedUser(req).catch(() => null);
+    if (!authUser) {
+      // Never leak another guest's orders based on table number alone
+      return res.status(401).json({
+        error: 'Authentication required. Guests must track their orders using their private session credentials.'
+      });
+    }
+
+    const isOps = ['admin', 'manager', 'staff'].includes(authUser.role);
+    const query = isOps
+      ? { tableNumber, status: { $ne: 'CANCELLED' } }
+      : {
+          tableNumber,
+          userId: authUser.id,
+          status: { $ne: 'CANCELLED' },
+          createdAt: { $gt: getCustomerVisibilityCutoff() }
+        };
+
+    const orders = await Order.find(query).sort({ createdAt: -1 }).lean();
+    return res.json({
+      orders: orders.map((o) =>
+        toClientOrder(o, { includeCustomerContact: true, includeGuestToken: false })
+      )
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Unable to load table orders.' });
+  }
+}
+
+/**
+ * Verifies per-order cryptographic guest tokens for unauthenticated dine-in customers
+ * so guests can track ONLY orders they placed from their own session without login.
+ */
+export async function trackGuestOrders(req, res) {
+  try {
+    const rawCreds = Array.isArray(req.body?.credentials) ? req.body.credentials : [];
+    const normalizedCreds = rawCreds
+      .slice(0, 25)
+      .map((c) => ({
+        orderId: typeof c?.orderId === 'string' ? c.orderId.trim() : '',
+        token: typeof c?.token === 'string' ? c.token.trim() : ''
+      }))
+      .filter((c) => c.orderId && c.token);
+
+    if (normalizedCreds.length === 0) {
+      return res.json({ orders: [] });
+    }
+
+    const tokenByOrderId = new Map(normalizedCreds.map((c) => [c.orderId, c.token]));
+    const docs = await Order.find({
+      orderNumber: { $in: Array.from(tokenByOrderId.keys()) },
       status: { $ne: 'CANCELLED' },
       createdAt: { $gt: getCustomerVisibilityCutoff() }
     })
       .sort({ createdAt: -1 })
       .lean();
-    // Never expose customerPhone to unrelated table guests
-    return res.json({ orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: false })) });
+
+    const verifiedOrders = docs
+      .filter((ord) => verifyGuestOrderToken(tokenByOrderId.get(ord.orderNumber), ord.publicToken))
+      .map((ord) => toClientOrder(ord, { includeCustomerContact: false, includeGuestToken: false }));
+
+    return res.json({ orders: verifiedOrders });
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Unable to load table orders.' });
+    return res.status(500).json({ error: err?.message || 'Unable to verify guest orders.' });
   }
 }
 
@@ -487,8 +557,8 @@ export async function getOrderById(req, res) {
     const order = await Order.findOne({ orderNumber: orderId }).lean();
     if (!order) return res.status(404).json({ error: `Order #${orderId} not found.` });
 
-    const token = req.query.token ? String(req.query.token) : '';
-    const hasPublicToken = token && token === order.publicToken;
+    const token = String(req.query.token || req.headers['x-order-token'] || '').trim();
+    const hasPublicToken = verifyGuestOrderToken(token, order.publicToken);
     let includeContact = false;
     let isStaffRole = false;
 
@@ -517,7 +587,12 @@ export async function getOrderById(req, res) {
       });
     }
 
-    return res.json({ order: toClientOrder(order, { includeCustomerContact: includeContact }) });
+    return res.json({
+      order: toClientOrder(order, {
+        includeCustomerContact: includeContact,
+        includeGuestToken: false
+      })
+    });
   } catch (err) {
     return res.status(500).json({ error: err?.message || 'Unable to load order.' });
   }
@@ -1105,7 +1180,7 @@ export async function modifyGraceOrder(req, res) {
   const order = await Order.findOne({ orderNumber: orderId });
   if (!order) return res.status(404).json({ error: 'Order not found.' });
 
-  if (!token || token !== order.publicToken) {
+  if (!verifyGuestOrderToken(token, order.publicToken)) {
     return res.status(403).json({ error: 'Valid table order token required to modify order.' });
   }
   if (CANCELLED_STATUSES.has(order.status)) {
