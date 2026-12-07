@@ -20,7 +20,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'http://127.0.0.1:3000'
 ];
 
-const VERCEL_PROJECT_ORIGIN_REGEX = /^https:\/\/adukkala-[a-z0-9-]+-hypmax03s-projects\.vercel\.app$/i;
+const VERCEL_PROJECT_ORIGIN_REGEX = /^https:\/\/adukkala(?:-[a-z0-9-]+)?\.vercel\.app$/i;
 
 export function normalizeOriginValue(raw) {
   const cleaned = String(raw || '').trim().replace(/\/+$/, '');
@@ -53,7 +53,7 @@ export function isOriginAllowed(origin, allowedOrigins = parseAllowedOrigins()) 
   return allowedOrigins.includes(normalized) || VERCEL_PROJECT_ORIGIN_REGEX.test(normalized);
 }
 
-export function createApp({ isDbReady = () => true } = {}) {
+export function createApp({ isDbReady = () => true, waitForDbReady } = {}) {
   const app = express();
   const allowedOrigins = parseAllowedOrigins();
 
@@ -109,9 +109,15 @@ export function createApp({ isDbReady = () => true } = {}) {
     });
   });
 
-  app.use('/api', (req, res, next) => {
+  app.use('/api', async (req, res, next) => {
     if (req.path === '/health' || isDbReady()) {
       return next();
+    }
+    if (typeof waitForDbReady === 'function') {
+      const ready = await waitForDbReady(10000).catch(() => false);
+      if (ready && isDbReady()) {
+        return next();
+      }
     }
     return res.status(503).json({
       error: 'Database is connecting or unavailable. Please check MONGODB_URI and Atlas access.'

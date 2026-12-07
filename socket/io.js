@@ -160,8 +160,19 @@ export function attachSocketIO(httpServer) {
 }
 
 export async function attachSocketMongoAdapter(db) {
-  if (!ioInstance || !db || process.env.SOCKET_ADAPTER === 'memory') return false;
+  if (
+    !ioInstance ||
+    !db ||
+    process.env.SOCKET_ADAPTER === 'memory' ||
+    process.env.ENABLE_SOCKET_MONGO_ADAPTER !== 'true'
+  ) {
+    return false;
+  }
   try {
+    const hello = await db.admin().command({ hello: 1 }).catch(() => null);
+    if (!hello?.setName) {
+      return false;
+    }
     const collectionName = 'socket_io_events';
     const existing = await db.listCollections({ name: collectionName }).toArray();
     if (existing.length === 0) {

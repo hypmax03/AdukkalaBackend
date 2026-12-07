@@ -335,103 +335,123 @@ export async function createOrder(req, res) {
 }
 
 export async function listOrders(_req, res) {
-  const orders = await Order.find({}).sort({ createdAt: -1 }).lean();
-  return res.json({
-    orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: true }))
-  });
+  try {
+    const orders = await Order.find({}).sort({ createdAt: -1 }).lean();
+    return res.json({
+      orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: true }))
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Unable to load orders.' });
+  }
 }
 
 export async function getMyOrders(req, res) {
-  const orders = await Order.find({
-    userId: req.user.id,
-    status: { $ne: 'CANCELLED' }
-  })
-    .sort({ createdAt: -1 })
-    .lean();
-  return res.json({
-    orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: true }))
-  });
+  try {
+    const orders = await Order.find({
+      userId: req.user.id,
+      status: { $ne: 'CANCELLED' }
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({
+      orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: true }))
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Unable to load customer orders.' });
+  }
 }
 
 export async function getOrdersForTable(req, res) {
-  const { tableNumber } = req.params;
-  const tableExists = await Table.exists({ tableId: tableNumber });
-  if (!tableExists) {
-    return res.status(404).json({ error: `Table "${tableNumber}" not found.` });
+  try {
+    const { tableNumber } = req.params;
+    const tableExists = await Table.exists({ tableId: tableNumber });
+    if (!tableExists) {
+      return res.status(404).json({ error: `Table "${tableNumber}" not found.` });
+    }
+    const orders = await Order.find({
+      tableNumber,
+      status: { $ne: 'CANCELLED' }
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+    // Never expose customerPhone to unrelated table guests
+    return res.json({ orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: false })) });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Unable to load table orders.' });
   }
-  const orders = await Order.find({
-    tableNumber,
-    status: { $ne: 'CANCELLED' }
-  })
-    .sort({ createdAt: -1 })
-    .lean();
-  // Never expose customerPhone to unrelated table guests
-  return res.json({ orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: false })) });
 }
 
 export async function getOrderById(req, res) {
-  const { orderId } = req.params;
-  const order = await Order.findOne({ orderNumber: orderId }).lean();
-  if (!order) return res.status(404).json({ error: `Order #${orderId} not found.` });
+  try {
+    const { orderId } = req.params;
+    const order = await Order.findOne({ orderNumber: orderId }).lean();
+    if (!order) return res.status(404).json({ error: `Order #${orderId} not found.` });
 
-  const token = req.query.token ? String(req.query.token) : '';
-  const hasPublicToken = token && token === order.publicToken;
-  let includeContact = false;
+    const token = req.query.token ? String(req.query.token) : '';
+    const hasPublicToken = token && token === order.publicToken;
+    let includeContact = false;
 
-  if (!hasPublicToken) {
-    try {
-      const authUser = await resolveAuthenticatedUser(req);
-      if (!authUser) {
-        return res.status(401).json({ error: 'Authentication or valid order token required.' });
+    if (!hasPublicToken) {
+      try {
+        const authUser = await resolveAuthenticatedUser(req);
+        if (!authUser) {
+          return res.status(401).json({ error: 'Authentication or valid order token required.' });
+        }
+        const isStaffRole = ['admin', 'manager', 'staff'].includes(authUser.role);
+        const isOwnerCustomer = order.userId && String(order.userId) === String(authUser.id);
+        if (!isStaffRole && !isOwnerCustomer) {
+          return res.status(403).json({ error: 'Forbidden.' });
+        }
+        includeContact = isStaffRole || isOwnerCustomer;
+      } catch {
+        return res.status(401).json({ error: 'Invalid or expired authentication token.' });
       }
-      const isStaffRole = ['admin', 'manager', 'staff'].includes(authUser.role);
-      const isOwnerCustomer = order.userId && String(order.userId) === String(authUser.id);
-      if (!isStaffRole && !isOwnerCustomer) {
-        return res.status(403).json({ error: 'Forbidden.' });
-      }
-      includeContact = isStaffRole || isOwnerCustomer;
-    } catch {
-      return res.status(401).json({ error: 'Invalid or expired authentication token.' });
     }
-  }
 
-  return res.json({ order: toClientOrder(order, { includeCustomerContact: includeContact }) });
+    return res.json({ order: toClientOrder(order, { includeCustomerContact: includeContact }) });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Unable to load order.' });
+  }
 }
 
 export async function updateOrderStatus(req, res) {
-  const { orderId } = req.params;
-  const { status } = req.body || {};
-  const validStatuses = ['pending', 'accepted', 'preparing', 'ready', 'served', 'rejected'];
-  if (!validStatuses.includes(status)) {
-    return res.status(400).json({ error: 'Invalid order status.' });
-  }
-  const order = await Order.findOne({ orderNumber: orderId });
-  if (!order) return res.status(404).json({ error: 'Order not found.' });
-  if (CANCELLED_STATUSES.has(order.status)) {
-    return res.status(400).json({ error: 'Cancelled orders cannot be processed or reopened.' });
-  }
+  try {
+    const { orderId } = req.params;
+    const { status } = req.body || {};
+    const validStatuses = ['pending', 'accepted', 'preparing', 'ready', 'served', 'rejected'];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ error: 'Invalid order status.' });
+    }
+    const order = await Order.findOne({ orderNumber: orderId });
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+    if (CANCELLED_STATUSES.has(order.status)) {
+      return res.status(400).json({ error: 'Cancelled orders cannot be processed or reopened.' });
+    }
 
-  order.status = status;
-  if (status === 'served') {
-    order.servedAt = order.servedAt || new Date();
-    order.staffStationArchived = false;
-  } else if (status === 'rejected') {
-    order.editingLocked = true;
-    order.cancelledAt = new Date();
-    order.cancelledBy = req.user?.role || 'staff';
+    order.status = status;
+    if (status === 'served') {
+      order.servedAt = order.servedAt || new Date();
+      order.staffStationArchived = false;
+    } else if (status === 'rejected') {
+      order.editingLocked = true;
+      order.cancelledAt = new Date();
+      order.cancelledBy = req.user?.role || 'staff';
+    }
+    order.history.push({
+      timestamp: Date.now(),
+      action: `Status updated to "${status.toUpperCase()}"`,
+      actor: req.user?.role || 'staff'
+    });
+    await order.save();
+    const clientOrder = toClientOrder(order.toObject(), { includeCustomerContact: true });
+    emitOrderRealtimeEvent('order:status_changed', clientOrder, {
+      ownerUserId: order.userId ? String(order.userId) : undefined,
+      status: clientOrder.status
+    });
+    return res.json({ order: clientOrder });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Unable to update order status.' });
   }
-  order.history.push({
-    timestamp: Date.now(),
-    action: `Status updated to "${status.toUpperCase()}"`,
-    actor: req.user?.role || 'staff'
-  });
-  await order.save();
-  const clientOrder = toClientOrder(order.toObject(), { includeCustomerContact: true });
-  emitOrderRealtimeEvent('order:status_changed', clientOrder, {
-    ownerUserId: order.userId ? String(order.userId) : undefined,
-    status: clientOrder.status
-  });
-  return res.json({ order: clientOrder });
 }
 
 export async function updateOrderPayment(req, res) {

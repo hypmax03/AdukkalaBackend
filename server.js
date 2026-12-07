@@ -17,6 +17,11 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 let dbInitialized = false;
 let cleanupTimersStarted = false;
+let currentInitPromise = null;
+
+function isDbReadyNow() {
+  return dbInitialized && mongoose.connection.readyState === 1;
+}
 
 function startBackgroundMaintenance() {
   if (cleanupTimersStarted) return;
@@ -36,26 +41,51 @@ function startBackgroundMaintenance() {
 }
 
 async function initializeDatabase() {
-  try {
-    await connectDB();
-    await seedDatabaseIfEmpty();
-    await syncMissingCategories();
-    await migrateMenuClassifications();
-    await attachSocketMongoAdapter(mongoose.connection.db);
-    await purgeExpiredDeletedMenuItems().catch(() => {});
-    await syncStaffStationArchive().catch(() => {});
-    startBackgroundMaintenance();
-    dbInitialized = true;
-    console.log('ADUKKALA MongoDB connected and catalog ready.');
-  } catch (err) {
-    dbInitialized = false;
-    console.error('MongoDB initialization failed:', err?.message || err);
-  }
+  if (isDbReadyNow()) return true;
+  if (currentInitPromise) return currentInitPromise;
+
+  currentInitPromise = (async () => {
+    try {
+      await connectDB();
+      await seedDatabaseIfEmpty();
+      await syncMissingCategories();
+      await migrateMenuClassifications();
+      dbInitialized = true;
+      startBackgroundMaintenance();
+      void attachSocketMongoAdapter(mongoose.connection.db).catch(() => {});
+      void purgeExpiredDeletedMenuItems().catch(() => {});
+      void syncStaffStationArchive().catch(() => {});
+      console.log('ADUKKALA MongoDB connected and catalog ready.');
+      return true;
+    } catch (err) {
+      dbInitialized = false;
+      console.error('MongoDB initialization failed (retrying in 5s):', err?.message || err);
+      setTimeout(() => {
+        if (!isDbReadyNow()) {
+          void initializeDatabase();
+        }
+      }, 5000);
+      return false;
+    } finally {
+      currentInitPromise = null;
+    }
+  })();
+
+  return currentInitPromise;
+}
+
+async function waitForDbReady(timeoutMs = 10000) {
+  if (isDbReadyNow()) return true;
+  const initPromise = initializeDatabase();
+  const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(false), timeoutMs));
+  await Promise.race([initPromise, timeoutPromise]);
+  return isDbReadyNow();
 }
 
 function startServer() {
   const app = createApp({
-    isDbReady: () => dbInitialized && mongoose.connection.readyState === 1
+    isDbReady: isDbReadyNow,
+    waitForDbReady
   });
   const httpServer = http.createServer(app);
   attachSocketIO(httpServer);
