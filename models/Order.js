@@ -28,6 +28,10 @@ const orderSchema = new mongoose.Schema(
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
     tableNumber: { type: String, required: true, index: true },
     orderType: { type: String, enum: ['dine-in'], default: 'dine-in' },
+    businessSessionId: { type: mongoose.Schema.Types.ObjectId, ref: 'BusinessSession', index: true },
+    businessDate: { type: String, index: true },
+    discountAmount: { type: Number, default: 0, min: 0 },
+    refundAmount: { type: Number, default: 0, min: 0 },
     items: {
       type: [orderItemSchema],
       validate: [(arr) => Array.isArray(arr) && arr.length > 0, 'Order must contain at least one item']

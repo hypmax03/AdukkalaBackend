@@ -6,6 +6,7 @@ import { connectDB } from './config/db.js';
 import { attachSocketIO, attachSocketMongoAdapter } from './socket/io.js';
 import { purgeExpiredDeletedMenuItems } from './controllers/menuController.js';
 import { syncStaffStationArchive } from './controllers/orderController.js';
+import { ensureInitialBusinessSession } from './utils/posSettlement.js';
 import {
   seedDatabaseIfEmpty,
   syncMissingCategories,
@@ -50,6 +51,7 @@ async function initializeDatabase() {
       await seedDatabaseIfEmpty();
       await syncMissingCategories();
       await migrateMenuClassifications();
+      await ensureInitialBusinessSession();
       dbInitialized = true;
       startBackgroundMaintenance();
       void attachSocketMongoAdapter(mongoose.connection.db).catch(() => {});

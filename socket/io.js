@@ -272,6 +272,32 @@ export function emitStaffStationSyncEvent(payload = {}) {
     });
 }
 
+export function emitPosRealtimeEvent(eventName, payload = {}) {
+  if (!ioInstance) return;
+  ioInstance
+    .to('public:menu')
+    .to('role:staff')
+    .to('role:manager')
+    .to('role:admin')
+    .emit(eventName, {
+      eventId: crypto.randomUUID(),
+      emittedAt: Date.now(),
+      ...payload
+    });
+}
+
+export function emitSettlementCreatedEvent(settlement) {
+  if (!ioInstance || !settlement) return;
+  ioInstance
+    .to('role:admin')
+    .to('role:manager')
+    .emit('settlement:created', {
+      eventId: crypto.randomUUID(),
+      emittedAt: Date.now(),
+      settlement
+    });
+}
+
 export function emitRatingUpdatedEvent(summary) {
   if (!ioInstance || !summary?.foodItemId) return;
   ioInstance.to('public:menu').emit('rating:updated', {

@@ -4,7 +4,14 @@ import { Table } from '../models/Table.js';
 import { MenuItem } from '../models/MenuItem.js';
 import { FoodRating } from '../models/FoodRating.js';
 import { StaffTicketArchive } from '../models/StaffTicketArchive.js';
+import { BusinessSession } from '../models/BusinessSession.js';
+import { DailySettlement } from '../models/DailySettlement.js';
 import { resolveAuthenticatedUser } from '../middleware/auth.js';
+import {
+  ensureInitialBusinessSession,
+  getActiveBusinessSession,
+  getIstDateString
+} from '../utils/posSettlement.js';
 import {
   createRazorpayOrder,
   createRazorpayRefund,
@@ -40,6 +47,10 @@ const toClientOrder = (o, { includeCustomerContact = false } = {}) => {
     publicToken: o.publicToken,
     tableNumber: o.tableNumber,
     orderType: o.orderType || 'dine-in',
+    businessSessionId: o.businessSessionId ? String(o.businessSessionId) : undefined,
+    businessDate: o.businessDate || getIstDateString(new Date(o.createdAt)),
+    discountAmount: Number(o.discountAmount || 0),
+    refundAmount: Number(o.refundAmount || 0),
     items: o.items,
     subtotal: o.subtotal,
     tax: o.tax,
@@ -108,6 +119,15 @@ export async function createOrder(req, res) {
       return res.status(403).json({
         error:
           'Operational accounts (Staff, Manager, Admin) cannot place customer food orders. Please use Staff Station.'
+      });
+    }
+
+    await ensureInitialBusinessSession();
+    const activeSession = await getActiveBusinessSession();
+    if (!activeSession || activeSession.status !== 'OPEN') {
+      return res.status(403).json({
+        error: 'Restaurant ordering is currently closed. Please check back later.',
+        code: 'POS_CLOSED'
       });
     }
 
@@ -277,6 +297,10 @@ export async function createOrder(req, res) {
       userId: authUser?.id || undefined,
       tableNumber: normalizedTable,
       orderType: 'dine-in',
+      businessSessionId: activeSession._id,
+      businessDate: activeSession.businessDate,
+      discountAmount: 0,
+      refundAmount: 0,
       items: resolvedItems,
       subtotal,
       tax,
@@ -428,6 +452,16 @@ export async function updateOrderStatus(req, res) {
       return res.status(400).json({ error: 'Cancelled orders cannot be processed or reopened.' });
     }
 
+    if (status === 'accepted' && order.status === 'pending') {
+      const activeSession = await getActiveBusinessSession();
+      if (!activeSession || activeSession.status !== 'OPEN') {
+        return res.status(403).json({
+          error: 'POS is closed. New customer orders cannot be accepted until POS is reopened.',
+          code: 'POS_CLOSED'
+        });
+      }
+    }
+
     order.status = status;
     if (status === 'served') {
       order.servedAt = order.servedAt || new Date();
@@ -500,6 +534,7 @@ export async function updateOrderPayment(req, res) {
   }
   if (markingRefunded) {
     order.refundStatus = 'REFUNDED';
+    order.refundAmount = Number(order.total || 0);
     order.refundedAt = new Date();
     order.refundNotes = order.refundNotes || `Refund completed by ${req.user?.role || 'admin'}`;
   }
@@ -528,6 +563,14 @@ export async function initiateRazorpayPayment(req, res) {
 
     if (CANCELLED_STATUSES.has(order.status)) {
       return res.status(400).json({ error: 'Cancelled orders cannot be paid.' });
+    }
+
+    const activeSession = await getActiveBusinessSession();
+    if (!activeSession || activeSession.status !== 'OPEN') {
+      return res.status(403).json({
+        error: 'Restaurant ordering is currently closed. New online payments cannot be initiated until POS reopens.',
+        code: 'POS_CLOSED'
+      });
     }
     if (isOrderPaid(order)) {
       return res.status(409).json({
@@ -1184,6 +1227,8 @@ export async function getOrderAnalytics(req, res) {
     const weeklyMap = new Map();
     const monthlyMap = new Map();
     const dishMap = new Map();
+    const cancellationMap = new Map();
+    const refundMap = new Map();
     const statusCounts = {
       pending: 0,
       accepted: 0,
@@ -1214,9 +1259,25 @@ export async function getOrderAnalytics(req, res) {
       if (o.status in statusCounts) {
         statusCounts[o.status] += 1;
       }
+      const d = new Date(o.createdAt);
+      const dayKey = getIstDateString(d);
+      const isRefunded = o.paymentStatus === 'REFUNDED' || o.paymentStatus === 'refunded' || o.refundStatus === 'REFUNDED';
+      const refundVal = isRefunded ? Number(o.refundAmount || o.total || 0) : 0;
+
+      if (isRefunded) {
+        const rEntry = refundMap.get(dayKey) || { key: dayKey, label: dayKey.slice(5), count: 0, amount: 0 };
+        rEntry.count += 1;
+        rEntry.amount = Number((rEntry.amount + refundVal).toFixed(2));
+        refundMap.set(dayKey, rEntry);
+      }
+
       const isCancelled = CANCELLED_STATUSES.has(o.status);
       if (isCancelled) {
         cancelledOrders += 1;
+        const cEntry = cancellationMap.get(dayKey) || { key: dayKey, label: dayKey.slice(5), count: 0, amount: 0 };
+        cEntry.count += 1;
+        cEntry.amount = Number((cEntry.amount + Number(o.total || 0)).toFixed(2));
+        cancellationMap.set(dayKey, cEntry);
         continue;
       }
 
@@ -1232,8 +1293,6 @@ export async function getOrderAnalytics(req, res) {
         collectedRevenue += Number(o.total || 0);
       }
 
-      const d = new Date(o.createdAt);
-      const dayKey = d.toISOString().slice(0, 10);
       const weekKey = getIsoWeekLabel(d);
       const monthKey = dayKey.slice(0, 7);
 
@@ -1273,6 +1332,57 @@ export async function getOrderAnalytics(req, res) {
       }
     }
 
+    const [closedSettlements, openSessions] = await Promise.all([
+      DailySettlement.find({}).sort({ businessDate: -1, closedAt: -1 }).limit(12).lean(),
+      BusinessSession.find({ status: { $in: ['OPEN', 'CLOSING'] } }).lean()
+    ]);
+
+    const sessionComparison = closedSettlements
+      .map((s) => ({
+        sessionCode: s.sessionCode,
+        businessDate: s.businessDate,
+        status: 'CLOSED',
+        totalOrders: s.orderSummary?.totalOrders || 0,
+        grossSales: s.grossSales || 0,
+        netSales: s.netSales || 0,
+        collectedRevenue: s.totalCollectedPayments || 0,
+        cashCollections: s.cashSummary?.expectedCashCollections || 0,
+        onlineCollections: s.onlineSummary?.netOnlineCollections || 0,
+        refunds: s.refunds || 0
+      }))
+      .reverse();
+
+    for (const openSes of openSessions) {
+      const sesOrders = orders.filter(
+        (o) => String(o.businessSessionId || '') === String(openSes._id)
+      );
+      const validSes = sesOrders.filter((o) => !CANCELLED_STATUSES.has(o.status));
+      const paidSes = validSes.filter((o) => PAID_STATUSES.has(o.paymentStatus));
+      const paidRev = paidSes.reduce((sum, o) => sum + Number(o.total || 0), 0);
+      sessionComparison.push({
+        sessionCode: openSes.sessionCode,
+        businessDate: openSes.businessDate,
+        status: openSes.status,
+        totalOrders: sesOrders.length,
+        grossSales: Number(validSes.reduce((s, o) => s + Number(o.total || 0), 0).toFixed(2)),
+        netSales: Number(validSes.reduce((s, o) => s + Number(o.total || 0), 0).toFixed(2)),
+        collectedRevenue: Number(paidRev.toFixed(2)),
+        cashCollections: Number(
+          paidSes
+            .filter((o) => !['RAZORPAY', 'upi', 'card'].includes(o.paymentMethod))
+            .reduce((s, o) => s + Number(o.total || 0), 0)
+            .toFixed(2)
+        ),
+        onlineCollections: Number(
+          paidSes
+            .filter((o) => ['RAZORPAY', 'upi', 'card'].includes(o.paymentMethod))
+            .reduce((s, o) => s + Number(o.total || 0), 0)
+            .toFixed(2)
+        ),
+        refunds: 0
+      });
+    }
+
     return res.json({
       range,
       from: dateFilter.$gte ? dateFilter.$gte.toISOString().slice(0, 10) : '',
@@ -1290,6 +1400,9 @@ export async function getOrderAnalytics(req, res) {
       dailyTrend: Array.from(dailyMap.values()).slice(-14),
       weeklyTrend: Array.from(weeklyMap.values()).slice(-12),
       monthlyTrend: Array.from(monthlyMap.values()).slice(-12),
+      cancellationTrend: Array.from(cancellationMap.values()).slice(-14),
+      refundTrend: Array.from(refundMap.values()).slice(-14),
+      sessionComparison: sessionComparison.slice(-10),
       popularDishes: Array.from(dishMap.values())
         .sort((a, b) => b.quantity - a.quantity)
         .slice(0, 8),
