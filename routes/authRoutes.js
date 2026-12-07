@@ -2,6 +2,8 @@ import express from 'express';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
 import {
   login,
+  googleLogin,
+  getAuthConfig,
   registerCustomer,
   logout,
   getMe,
@@ -11,17 +13,15 @@ import {
   toggleUserStatus,
   updateUserRole,
   updateMyPhone,
-  updateUserPhoneByAdmin,
-  requestPhoneOtp,
-  verifyPhoneOtp
+  updateUserPhoneByAdmin
 } from '../controllers/authController.js';
 
 export const authRouter = express.Router();
 export const usersRouter = express.Router();
 
+authRouter.get('/config', getAuthConfig);
 authRouter.post('/login', login);
-authRouter.post('/otp/request', requestPhoneOtp);
-authRouter.post('/otp/verify', verifyPhoneOtp);
+authRouter.post('/google', googleLogin);
 authRouter.post('/logout', logout);
 authRouter.get('/me', authenticateToken, getMe);
 authRouter.patch('/me/phone', authenticateToken, updateMyPhone);

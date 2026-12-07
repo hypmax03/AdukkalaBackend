@@ -1,42 +1,29 @@
-import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import { OAuth2Client } from 'google-auth-library';
 import { User } from '../models/User.js';
-import { OtpChallenge } from '../models/OtpChallenge.js';
 import { AUTH_COOKIE_NAME, getJwtSecret, toSafeUser } from '../middleware/auth.js';
-import {
-  isSmsProviderConfigured,
-  normalizePhoneNumber,
-  sendOtpSms
-} from '../utils/smsProvider.js';
+import { normalizePhoneNumber } from '../utils/phone.js';
 
-const OTP_EXPIRY_MS = 5 * 60 * 1000;
-const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
-const OTP_RATE_WINDOW_MS = 15 * 60 * 1000;
-const OTP_MAX_REQUESTS_PER_WINDOW = 5;
-const OTP_MAX_VERIFY_ATTEMPTS = 5;
-const otpRateTracker = new Map();
+const VALID_GOOGLE_ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
+let cachedGoogleClient = null;
 
-function hashOtpCode(phone, otp) {
-  return crypto
-    .createHmac('sha256', getJwtSecret())
-    .update(`${phone}:${otp}`)
-    .digest('hex');
+function getGoogleOAuthClient() {
+  if (!cachedGoogleClient) {
+    cachedGoogleClient = new OAuth2Client();
+  }
+  return cachedGoogleClient;
 }
 
-function checkOtpRateLimit(key) {
-  const now = Date.now();
-  const windowStart = now - OTP_RATE_WINDOW_MS;
-  const recent = (otpRateTracker.get(key) || []).filter((ts) => ts > windowStart);
-  if (recent.length >= OTP_MAX_REQUESTS_PER_WINDOW) {
-    const oldest = recent[0];
-    const retryAfterSeconds = Math.max(1, Math.ceil((oldest + OTP_RATE_WINDOW_MS - now) / 1000));
-    otpRateTracker.set(key, recent);
-    return { allowed: false, retryAfterSeconds };
-  }
-  recent.push(now);
-  otpRateTracker.set(key, recent);
-  return { allowed: true, retryAfterSeconds: 0 };
+/**
+ * Reads configured Google OAuth Client ID(s) from environment variables.
+ */
+export function getConfiguredGoogleClientIds() {
+  return [process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_IDS]
+    .filter(Boolean)
+    .flatMap((v) => String(v).split(','))
+    .map((v) => v.trim())
+    .filter(Boolean);
 }
 
 const isProduction = () => process.env.NODE_ENV === 'production';
@@ -107,7 +94,7 @@ export async function login(req, res) {
       $or: [{ email: rawIdentifier }, { username: rawIdentifier }]
     }).select('+passwordHash');
 
-    if (!user || !user.isActive) {
+    if (!user || !user.isActive || !user.passwordHash) {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
 
@@ -396,152 +383,149 @@ export async function updateUserPhoneByAdmin(req, res) {
   }
 }
 
-export async function requestPhoneOtp(req, res) {
-  try {
-    const normalizedPhone = normalizePhoneNumber(req.body?.phone);
-    if (!normalizedPhone) {
-      return res.status(400).json({ error: 'Please enter a valid registered mobile number.' });
-    }
-
-    const customSender = req.app?.locals?.sendOtpSms;
-    if (!customSender && !isSmsProviderConfigured()) {
-      return res.status(503).json({
-        error:
-          'SMS OTP delivery is not configured yet. Please ask Admin to configure an SMS provider or sign in with password.'
-      });
-    }
-
-    const ipKey = `ip:${req.ip || 'unknown'}`;
-    const phoneKey = `phone:${normalizedPhone}`;
-    const ipLimit = checkOtpRateLimit(ipKey);
-    const phoneLimit = checkOtpRateLimit(phoneKey);
-    if (!ipLimit.allowed || !phoneLimit.allowed) {
-      const retryAfter = Math.max(ipLimit.retryAfterSeconds, phoneLimit.retryAfterSeconds);
-      return res.status(429).json({
-        error: `Too many OTP requests. Please try again in ${retryAfter} seconds.`,
-        retryAfterSeconds: retryAfter
-      });
-    }
-
-    const latestChallenge = await OtpChallenge.findOne({ phone: normalizedPhone })
-      .sort({ createdAt: -1 })
-      .lean();
-    if (latestChallenge?.lastSentAt) {
-      const elapsedMs = Date.now() - new Date(latestChallenge.lastSentAt).getTime();
-      if (elapsedMs < OTP_RESEND_COOLDOWN_MS) {
-        const retryAfter = Math.max(1, Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000));
-        return res.status(429).json({
-          error: `Please wait ${retryAfter} seconds before requesting another OTP.`,
-          retryAfterSeconds: retryAfter
-        });
-      }
-    }
-
-    const user = await User.findOne({ phone: normalizedPhone, isActive: true }).lean();
-    const genericResponse = {
-      ok: true,
-      cooldownSeconds: Math.floor(OTP_RESEND_COOLDOWN_MS / 1000),
-      message: 'If this mobile number is registered with an active account, a 6-digit OTP has been sent.'
-    };
-
-    if (!user) {
-      // Record rate-limit timestamp without creating/leaking account status
-      await OtpChallenge.create({
-        phone: normalizedPhone,
-        userId: null,
-        otpHash: hashOtpCode(normalizedPhone, crypto.randomBytes(16).toString('hex')),
-        attempts: OTP_MAX_VERIFY_ATTEMPTS,
-        lastSentAt: new Date(),
-        consumed: true,
-        expiresAt: new Date(Date.now() + OTP_EXPIRY_MS)
-      });
-      return res.json(genericResponse);
-    }
-
-    const otp = String(crypto.randomInt(100000, 1000000));
-    const otpHash = hashOtpCode(normalizedPhone, otp);
-    const now = new Date();
-
-    await OtpChallenge.deleteMany({ phone: normalizedPhone, consumed: false });
-    await OtpChallenge.create({
-      phone: normalizedPhone,
-      userId: user._id,
-      otpHash,
-      attempts: 0,
-      lastSentAt: now,
-      consumed: false,
-      expiresAt: new Date(now.getTime() + OTP_EXPIRY_MS)
-    });
-
-    const sender = customSender || sendOtpSms;
-    await sender({ to: normalizedPhone, otp });
-
-    return res.json(genericResponse);
-  } catch (err) {
-    return res.status(err.status || 500).json({
-      error: err.message || 'Unable to send verification code right now.'
-    });
-  }
+/**
+ * Exposes public OAuth configuration (client ID only, never secrets) so the frontend
+ * can initialize Google Identity Services even when only backend env vars were updated.
+ */
+export function getAuthConfig(_req, res) {
+  const clientIds = getConfiguredGoogleClientIds();
+  return res.json({
+    googleClientId: clientIds[0] || '',
+    googleEnabled: clientIds.length > 0
+  });
 }
 
-export async function verifyPhoneOtp(req, res) {
+/**
+ * Verifies Google Identity Services ID token and signs in or registers a customer account.
+ * Privileged accounts (admin, manager, staff) are never created, promoted, or allowed via Google.
+ */
+export async function googleLogin(req, res) {
   try {
-    const normalizedPhone = normalizePhoneNumber(req.body?.phone);
-    const rawOtp = String(req.body?.otp || '').trim();
-    if (!normalizedPhone || !/^\d{6}$/.test(rawOtp)) {
-      return res.status(400).json({ error: 'Valid mobile number and 6-digit OTP are required.' });
+    const rawCredential = req.body?.credential || req.body?.idToken || '';
+    const idToken = typeof rawCredential === 'string' ? rawCredential.trim() : '';
+
+    if (!idToken) {
+      return res.status(400).json({ error: 'Google ID token credential is required.' });
     }
 
-    const challenge = await OtpChallenge.findOne({
-      phone: normalizedPhone,
-      consumed: false,
-      expiresAt: { $gt: new Date() }
-    }).sort({ createdAt: -1 });
-
-    if (!challenge || !challenge.userId) {
-      return res.status(401).json({ error: 'Invalid or expired OTP. Please request a new code.' });
-    }
-
-    if (challenge.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
-      challenge.consumed = true;
-      await challenge.save();
-      return res.status(429).json({ error: 'Maximum OTP verification attempts exceeded. Please request a new code.' });
-    }
-
-    const expectedBuf = Buffer.from(challenge.otpHash, 'utf8');
-    const actualBuf = Buffer.from(hashOtpCode(normalizedPhone, rawOtp), 'utf8');
-    const isMatch =
-      expectedBuf.length === actualBuf.length && crypto.timingSafeEqual(expectedBuf, actualBuf);
-
-    if (!isMatch) {
-      challenge.attempts += 1;
-      if (challenge.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
-        challenge.consumed = true;
-      }
-      await challenge.save();
-      return res.status(401).json({
-        error:
-          challenge.attempts >= OTP_MAX_VERIFY_ATTEMPTS
-            ? 'Maximum OTP verification attempts exceeded. Please request a new code.'
-            : 'Invalid verification code.'
+    const clientIds = getConfiguredGoogleClientIds();
+    if (clientIds.length === 0) {
+      return res.status(503).json({
+        error: 'Google Sign-In is not configured on the server yet (missing GOOGLE_CLIENT_ID).'
       });
     }
 
-    const user = await User.findById(challenge.userId).lean();
-    if (!user || !user.isActive) {
-      challenge.consumed = true;
-      await challenge.save();
-      return res.status(401).json({ error: 'Account is inactive or unavailable.' });
+    // Verify signature, audience, issuer, and expiration via Google's official library
+    let payload;
+    try {
+      const customVerifier = req.app?.locals?.verifyGoogleToken;
+      if (typeof customVerifier === 'function') {
+        payload = await customVerifier({ idToken, audience: clientIds });
+      } else {
+        const ticket = await getGoogleOAuthClient().verifyIdToken({
+          idToken,
+          audience: clientIds
+        });
+        payload = ticket.getPayload();
+      }
+    } catch {
+      return res.status(401).json({
+        error: 'Google sign-in token is invalid or expired. Please try again.'
+      });
     }
 
-    challenge.consumed = true;
-    await challenge.save();
+    const issuer = String(payload?.iss || '');
+    const audience = String(payload?.aud || '');
+    const googleSub = String(payload?.sub || '').trim();
+    const normalizedEmail = String(payload?.email || '').trim().toLowerCase();
+    const expSeconds = Number(payload?.exp || 0);
+
+    if (
+      !payload ||
+      !VALID_GOOGLE_ISSUERS.has(issuer) ||
+      !clientIds.includes(audience) ||
+      !googleSub ||
+      !isValidEmail(normalizedEmail) ||
+      payload.email_verified !== true ||
+      !Number.isFinite(expSeconds) ||
+      expSeconds * 1000 <= Date.now()
+    ) {
+      return res.status(401).json({
+        error: 'Google token verification failed. Please use a verified Google account.'
+      });
+    }
+
+    const [byGoogleId, byEmail] = await Promise.all([
+      User.findOne({ googleId: googleSub }).select('+passwordHash'),
+      User.findOne({ email: normalizedEmail }).select('+passwordHash')
+    ]);
+
+    if (byGoogleId && byEmail && String(byGoogleId._id) !== String(byEmail._id)) {
+      return res.status(409).json({
+        error: 'This Google account conflicts with an existing account.'
+      });
+    }
+
+    let user = byGoogleId || byEmail;
+
+    if (user) {
+      if (!user.isActive) {
+        return res.status(401).json({ error: 'This account is inactive. Please contact staff.' });
+      }
+
+      // Privileged roles cannot log in or bypass password controls using Google OAuth
+      if (user.role !== 'customer') {
+        return res.status(403).json({
+          error: 'Google Sign-In is only for customers. Staff, Manager, and Admin accounts must sign in with email and password.'
+        });
+      }
+
+      if (user.googleId && user.googleId !== googleSub) {
+        return res.status(409).json({
+          error: 'This email is already linked to a different Google account.'
+        });
+      }
+
+      let modified = false;
+      if (!user.googleId) {
+        user.googleId = googleSub;
+        user.authProvider = user.passwordHash ? 'both' : 'google';
+        modified = true;
+      } else if (!user.authProvider || user.authProvider === 'local') {
+        user.authProvider = user.passwordHash ? 'both' : 'google';
+        modified = true;
+      }
+      if (payload.picture && user.avatarUrl !== String(payload.picture)) {
+        user.avatarUrl = String(payload.picture);
+        modified = true;
+      }
+      if (modified) {
+        await user.save();
+      }
+    } else {
+      const displayName =
+        String(payload.name || '').trim() ||
+        normalizedEmail.split('@')[0] ||
+        'ADUKKALA Guest';
+      const generatedUsername = await generateUniqueUsername(displayName, normalizedEmail);
+
+      user = await User.create({
+        name: displayName,
+        username: generatedUsername,
+        email: normalizedEmail,
+        googleId: googleSub,
+        authProvider: 'google',
+        ...(payload.picture ? { avatarUrl: String(payload.picture) } : {}),
+        role: 'customer',
+        isActive: true
+      });
+    }
 
     const token = jwt.sign({ sub: String(user._id) }, getJwtSecret(), { expiresIn: '12h' });
     res.cookie(AUTH_COOKIE_NAME, token, cookieOptions());
 
     return res.json({ user: toSafeUser(user), token });
   } catch (err) {
-    return res.status(500).json({ error: 'OTP verification failed.', details: err.message });
+    return handleUserWriteError(err, res, 'Google authentication failed.');
   }
 }

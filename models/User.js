@@ -12,7 +12,14 @@ const userSchema = new mongoose.Schema(
     },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, trim: true, unique: true, sparse: true },
-    passwordHash: { type: String, required: true, select: false },
+    passwordHash: { type: String, select: false },
+    googleId: { type: String, trim: true, unique: true, sparse: true },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google', 'both'],
+      default: 'local'
+    },
+    avatarUrl: { type: String, trim: true },
     role: {
       type: String,
       enum: ['customer', 'admin', 'manager', 'staff'],

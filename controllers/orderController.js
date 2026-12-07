@@ -18,7 +18,7 @@ import {
   isRazorpayConfigured,
   verifyRazorpaySignature
 } from '../utils/razorpay.js';
-import { normalizePhoneNumber } from '../utils/smsProvider.js';
+import { normalizePhoneNumber } from '../utils/phone.js';
 import {
   emitOrderRealtimeEvent,
   emitCatalogEvent,
@@ -358,11 +358,65 @@ export async function createOrder(req, res) {
   }
 }
 
-export async function listOrders(_req, res) {
+export async function listOrders(req, res) {
   try {
-    const orders = await Order.find({}).sort({ createdAt: -1 }).lean();
+    const { page, limit, payment, search } = req.query || {};
+    const filter = {};
+
+    // Server-side payment filter (matches paid vs unpaid UI toggle)
+    if (payment === 'paid') {
+      filter.paymentStatus = { $in: ['PAID', 'paid'] };
+    } else if (payment === 'unpaid') {
+      filter.paymentStatus = { $nin: ['PAID', 'paid'] };
+    }
+
+    // Server-side keyword search across order number, table, customer, phone, items, and status
+    const cleanSearch = typeof search === 'string' ? search.trim() : '';
+    if (cleanSearch) {
+      const escaped = cleanSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      filter.$or = [
+        { orderNumber: regex },
+        { tableNumber: regex },
+        { customerName: regex },
+        { customerPhone: regex },
+        { status: regex },
+        { 'items.name': regex }
+      ];
+    }
+
+    const wantsPagination = page !== undefined || limit !== undefined;
+    if (wantsPagination) {
+      const parsedLimit = Math.min(50, Math.max(1, Number.parseInt(String(limit ?? 10), 10) || 10));
+      const requestedPage = Math.max(1, Number.parseInt(String(page ?? 1), 10) || 1);
+      const totalOrders = await Order.countDocuments(filter);
+      const totalPages = totalOrders === 0 ? 0 : Math.ceil(totalOrders / parsedLimit);
+      const currentPage = totalOrders === 0 ? 1 : Math.min(requestedPage, totalPages);
+      const skip = (currentPage - 1) * parsedLimit;
+
+      const orders = await Order.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(parsedLimit)
+        .lean();
+
+      return res.json({
+        orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: true })),
+        currentPage,
+        totalPages,
+        totalOrders,
+        limit: parsedLimit
+      });
+    }
+
+    const orders = await Order.find(filter).sort({ createdAt: -1 }).lean();
+    const totalOrders = orders.length;
     return res.json({
-      orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: true }))
+      orders: orders.map((o) => toClientOrder(o, { includeCustomerContact: true })),
+      currentPage: 1,
+      totalPages: totalOrders > 0 ? 1 : 0,
+      totalOrders,
+      limit: totalOrders
     });
   } catch (err) {
     return res.status(500).json({ error: err?.message || 'Unable to load orders.' });

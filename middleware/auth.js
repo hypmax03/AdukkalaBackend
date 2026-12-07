@@ -24,6 +24,9 @@ export function toSafeUser(user) {
     email,
     phone: user.phone || '',
     role: user.role,
+    authProvider: user.authProvider || (user.googleId ? 'google' : 'local'),
+    hasGoogleLinked: Boolean(user.googleId),
+    avatarUrl: user.avatarUrl || '',
     isActive: Boolean(user.isActive),
     createdAt: user.createdAt
   };
