@@ -134,10 +134,12 @@ export function attachSocketIO(httpServer) {
 
         const isStaff = Boolean(user && ['admin', 'manager', 'staff'].includes(user.role));
         const isOwner = Boolean(user && order.userId && String(order.userId) === String(user.id));
+        const isPureGuestOrder = !order.userId;
         const expectedBuf = order.publicToken ? Buffer.from(String(order.publicToken), 'utf8') : null;
         const providedBuf = token ? Buffer.from(token, 'utf8') : null;
         const hasValidGuestToken = Boolean(
-          expectedBuf &&
+          isPureGuestOrder &&
+            expectedBuf &&
             providedBuf &&
             expectedBuf.length === providedBuf.length &&
             crypto.timingSafeEqual(providedBuf, expectedBuf)
@@ -151,6 +153,15 @@ export function attachSocketIO(httpServer) {
         return respond({ ok: true, orderId: order.orderNumber });
       } catch {
         return respond({ ok: false, error: 'Unable to subscribe to order updates.' });
+      }
+    });
+
+    // Clear all order-specific rooms immediately when a user logs out or switches accounts
+    socket.on('order:unsubscribe_all', () => {
+      for (const roomName of socket.rooms) {
+        if (typeof roomName === 'string' && roomName.startsWith('order:')) {
+          socket.leave(roomName);
+        }
       }
     });
 

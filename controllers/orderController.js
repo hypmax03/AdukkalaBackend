@@ -113,14 +113,30 @@ const toClientOrder = (o, { includeCustomerContact = false, includeGuestToken = 
 const PAID_STATUSES = new Set(['PAID', 'paid']);
 const isOrderPaid = (order) => PAID_STATUSES.has(order?.paymentStatus);
 
+/**
+ * Authorizes an actor to view or modify an order.
+ * - Authenticated account orders (`order.userId` present) ALWAYS require valid JWT ownership or staff role.
+ * - Pure anonymous guest orders (`order.userId` absent) require a verified per-order cryptographic guest token or staff role.
+ * @param {import('express').Request} req Express request carrying cookies/headers.
+ * @param {object} order Mongoose order document.
+ * @param {string} [bodyToken] Optional guest order access token supplied in request body/query.
+ * @returns {Promise<{ok: boolean, status?: number, error?: string, actor?: string, user?: object}>}
+ */
 async function authorizeOrderActor(req, order, bodyToken) {
   const token = String(bodyToken || req.query?.token || req.headers['x-order-token'] || '').trim();
-  if (verifyGuestOrderToken(token, order.publicToken)) {
+  const isPureGuestOrder = !order.userId;
+  if (isPureGuestOrder && verifyGuestOrderToken(token, order.publicToken)) {
     return { ok: true, actor: 'customer' };
   }
   const authUser = await resolveAuthenticatedUser(req).catch(() => null);
   if (!authUser) {
-    return { ok: false, status: 401, error: 'Authentication or valid order token required.' };
+    return {
+      ok: false,
+      status: 401,
+      error: isPureGuestOrder
+        ? 'Authentication or valid guest order token required.'
+        : 'Authentication required to access account orders.'
+    };
   }
   const isStaff = ['admin', 'manager', 'staff'].includes(authUser.role);
   const isOwner = order.userId && String(order.userId) === String(authUser.id);
@@ -359,7 +375,7 @@ export async function createOrder(req, res) {
 
     const clientOrder = toClientOrder(created.toObject(), {
       includeCustomerContact: true,
-      includeGuestToken: true
+      includeGuestToken: !created.userId
     });
     const realtimeOrder = toClientOrder(created.toObject(), {
       includeCustomerContact: true,
@@ -535,6 +551,7 @@ export async function trackGuestOrders(req, res) {
     const tokenByOrderId = new Map(normalizedCreds.map((c) => [c.orderId, c.token]));
     const docs = await Order.find({
       orderNumber: { $in: Array.from(tokenByOrderId.keys()) },
+      $or: [{ userId: { $exists: false } }, { userId: null }],
       status: { $ne: 'CANCELLED' },
       createdAt: { $gt: getCustomerVisibilityCutoff() }
     })
@@ -558,7 +575,8 @@ export async function getOrderById(req, res) {
     if (!order) return res.status(404).json({ error: `Order #${orderId} not found.` });
 
     const token = String(req.query.token || req.headers['x-order-token'] || '').trim();
-    const hasPublicToken = verifyGuestOrderToken(token, order.publicToken);
+    const isPureGuestOrder = !order.userId;
+    const hasPublicToken = isPureGuestOrder && verifyGuestOrderToken(token, order.publicToken);
     let includeContact = false;
     let isStaffRole = false;
 
@@ -566,7 +584,11 @@ export async function getOrderById(req, res) {
       try {
         const authUser = await resolveAuthenticatedUser(req);
         if (!authUser) {
-          return res.status(401).json({ error: 'Authentication or valid order token required.' });
+          return res.status(401).json({
+            error: isPureGuestOrder
+              ? 'Authentication or valid guest order token required.'
+              : 'Authentication required to view this account order.'
+          });
         }
         isStaffRole = ['admin', 'manager', 'staff'].includes(authUser.role);
         const isOwnerCustomer = order.userId && String(order.userId) === String(authUser.id);
@@ -1180,8 +1202,9 @@ export async function modifyGraceOrder(req, res) {
   const order = await Order.findOne({ orderNumber: orderId });
   if (!order) return res.status(404).json({ error: 'Order not found.' });
 
-  if (!verifyGuestOrderToken(token, order.publicToken)) {
-    return res.status(403).json({ error: 'Valid table order token required to modify order.' });
+  const auth = await authorizeOrderActor(req, order, token);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ error: auth.error });
   }
   if (CANCELLED_STATUSES.has(order.status)) {
     return res.status(400).json({ error: 'Cancelled orders cannot be modified.' });
