@@ -8,6 +8,10 @@ import { normalizePhoneNumber } from '../utils/phone.js';
 const VALID_GOOGLE_ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
 let cachedGoogleClient = null;
 
+/**
+ * Lazily instantiates and caches Google's official OAuth2Client verifier instance.
+ * @returns {OAuth2Client} Reusable Google OAuth2 client for ID token verification.
+ */
 function getGoogleOAuthClient() {
   if (!cachedGoogleClient) {
     cachedGoogleClient = new OAuth2Client();
@@ -16,14 +20,23 @@ function getGoogleOAuthClient() {
 }
 
 /**
- * Reads configured Google OAuth Client ID(s) from environment variables.
+ * Reads configured Google OAuth Client ID(s) from backend environment variables.
+ * Supports GOOGLE_CLIENT_ID (recommended), GOOGLE_CLIENT_IDS, or GOOGLE_OAUTH_CLIENT_ID.
+ * Never exposes any client secret.
+ * @returns {string[]} Unique list of allowed Google OAuth Client IDs.
  */
 export function getConfiguredGoogleClientIds() {
-  return [process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_IDS]
+  const rawList = [
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_IDS,
+    process.env.GOOGLE_OAUTH_CLIENT_ID
+  ]
     .filter(Boolean)
     .flatMap((v) => String(v).split(','))
     .map((v) => v.trim())
     .filter(Boolean);
+
+  return Array.from(new Set(rawList));
 }
 
 const isProduction = () => process.env.NODE_ENV === 'production';
@@ -396,8 +409,12 @@ export function getAuthConfig(_req, res) {
 }
 
 /**
- * Verifies Google Identity Services ID token and signs in or registers a customer account.
- * Privileged accounts (admin, manager, staff) are never created, promoted, or allowed via Google.
+ * Verifies a Google Identity Services ID token sent by the frontend and issues an ADUKKALA JWT session.
+ * - Creates new customer accounts with the non-privileged `'customer'` User role.
+ * - Safely links existing local customer accounts by verified email without overwriting passwords/roles.
+ * - Explicitly blocks privileged operational roles (`admin`, `manager`, `staff`).
+ * @param {import('express').Request} req Request body containing `{ credential }` (or `{ idToken }`).
+ * @param {import('express').Response} res JSON `{ user, token }` on success, or descriptive 4xx/503 error.
  */
 export async function googleLogin(req, res) {
   try {
@@ -516,7 +533,7 @@ export async function googleLogin(req, res) {
         googleId: googleSub,
         authProvider: 'google',
         ...(payload.picture ? { avatarUrl: String(payload.picture) } : {}),
-        role: 'customer',
+        role: 'customer', // Standard ADUKKALA non-privileged User role for customer accounts
         isActive: true
       });
     }
